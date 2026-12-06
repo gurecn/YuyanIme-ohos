@@ -1,0 +1,320 @@
+import { common } from '@kit.AbilityKit';
+import { fileIo as fs } from '@kit.CoreFileKit';
+
+const KEY_LAYOUT: string = 'layout';
+const KEY_TRADITIONAL: string = 'traditional';
+const KEY_CHINESE_THINK: string = 'chinese_think';
+const KEY_SPACE_THINK: string = 'space_think';
+const KEY_AUTO_SHIFT: string = 'auto_shift';
+const KEY_SHOW_EMOJI: string = 'show_emoji';
+const KEY_KEY_VOLUME_ON: string = 'key_volume_on';
+const KEY_KEY_VOLUME: string = 'key_volume';
+const KEY_KEY_BUBBLE: string = 'key_bubble';
+const KEY_CANDIDATE_FONT_SIZE: string = 'candidate_font_size';
+const KEY_CLIPBOARD_COLLECT: string = 'clipboard_collect';
+const KEY_CLIPBOARD_LIMIT: string = 'clipboard_limit';
+
+// 应用与输入法扩展的沙箱互相隔离：扩展进程的 filesDir 挂在 +extension-* 目录下，
+// 两边各写各的文件。设置文件额外存放在 distributedfiles（bundle 级目录，两个进程挂载到
+// 同一物理位置）里实现跨进程同步；常用语、剪贴板等数据仍留在各自沙箱内。
+export class Settings {
+  static readonly LAYOUT_QWERTY: number = 0;
+  static readonly LAYOUT_T9: number = 1;
+  static readonly DEFAULT_PAGE_SIZE: number = 9;
+  static readonly SUBTYPE_QWERTY: string = 'yuyan_qwerty';
+  static readonly SUBTYPE_T9: string = 'yuyan_t9';
+  // 候选词字号与 iOS 一致：小/偏小/标准/偏大/大 对应 17~21
+  static readonly CANDIDATE_FONT_SIZES: number[] = [17, 18, 19, 20, 21];
+  static readonly DEFAULT_CANDIDATE_FONT_SIZE: number = 19;
+  static readonly DEFAULT_KEY_VOLUME: number = 0.5;
+  static readonly CLIPBOARD_LIMIT_MIN: number = 10;
+  static readonly CLIPBOARD_LIMIT_MAX: number = 100;
+  static readonly DEFAULT_CLIPBOARD_LIMIT: number = 50;
+
+  private static readonly FILE_NAME: string = 'yuyan_settings.txt';
+  private static dirs: string[] = [];
+  private static values: Map<string, string> = new Map();
+  private static listeners: Array<() => void> = [];
+
+  static resolveDirs(context: common.Context): string[] {
+    const ownDir: string = context.filesDir;
+    let appDir: string = ownDir;
+    try {
+      appDir = context.getApplicationContext().filesDir;
+    } catch (error) {
+      appDir = ownDir;
+    }
+    const dirs: string[] = [];
+    for (const dir of [appDir, ownDir]) {
+      if (dirs.indexOf(dir) < 0) {
+        dirs.push(dir);
+      }
+    }
+    return dirs;
+  }
+
+  static init(context: common.Context): void {
+    // 每次进入输入会话都重新读盘：输入法进程常驻，应用侧改档后内存缓存不会自动更新
+    const dirs: string[] = [];
+    try {
+      const sharedDir: string = context.distributedFilesDir;
+      if (sharedDir.length > 0) {
+        dirs.push(sharedDir);
+      }
+    } catch (error) {
+      // 取不到共享目录时退回各沙箱副本
+    }
+    for (const dir of Settings.resolveDirs(context)) {
+      if (dirs.indexOf(dir) < 0) {
+        dirs.push(dir);
+      }
+    }
+    Settings.dirs = dirs;
+    Settings.values = Settings.readLocal();
+  }
+
+  static addListener(listener: () => void): void {
+    if (Settings.listeners.indexOf(listener) < 0) {
+      Settings.listeners.push(listener);
+    }
+  }
+
+  static removeListener(listener: () => void): void {
+    const index: number = Settings.listeners.indexOf(listener);
+    if (index >= 0) {
+      Settings.listeners.splice(index, 1);
+    }
+  }
+
+  private static notify(): void {
+    const current: Array<() => void> = Settings.listeners.slice();
+    for (const listener of current) {
+      listener();
+    }
+  }
+
+  private static parse(text: string): Map<string, string> {
+    const values: Map<string, string> = new Map();
+    for (const line of text.split('\n')) {
+      const index: number = line.indexOf('=');
+      if (index <= 0) {
+        continue;
+      }
+      values.set(line.substring(0, index).trim(), line.substring(index + 1).trim());
+    }
+    return values;
+  }
+
+  private static readLocal(): Map<string, string> {
+    const values: Map<string, string> = new Map();
+    // 从低优先级开始合并，前面的目录覆盖后面的，避免旧副本缺少新增键
+    for (let i = Settings.dirs.length - 1; i >= 0; i--) {
+      const path: string = Settings.pathOf(Settings.dirs[i]);
+      try {
+        if (!fs.accessSync(path)) {
+          continue;
+        }
+        const text: string = fs.readTextSync(path);
+        const parsed: Map<string, string> = Settings.parse(text);
+        for (const key of parsed.keys()) {
+          const value: string | undefined = parsed.get(key);
+          if (value !== undefined) {
+            values.set(key, value);
+          }
+        }
+      } catch (error) {
+        // 尝试下一个目录
+      }
+    }
+    return values;
+  }
+
+  private static writeLocal(): void {
+    // 应用与输入法是两个进程、各持一份内存快照；直接覆盖会把对方进程写入的键抹掉，
+    // 因此先读盘合并，再用本进程的值覆盖同名键
+    const merged: Map<string, string> = Settings.readLocal();
+    for (const key of Settings.values.keys()) {
+      const value: string | undefined = Settings.values.get(key);
+      if (value !== undefined) {
+        merged.set(key, value);
+      }
+    }
+    let text: string = '';
+    for (const key of merged.keys()) {
+      text += `${key}=${merged.get(key)}\n`;
+    }
+    for (const dir of Settings.dirs) {
+      try {
+        const path: string = Settings.pathOf(dir);
+        const file = fs.openSync(path, fs.OpenMode.CREATE | fs.OpenMode.READ_WRITE | fs.OpenMode.TRUNC);
+        try {
+          fs.writeSync(file.fd, text);
+        } finally {
+          fs.closeSync(file);
+        }
+      } catch (error) {
+        // 单个目录写入失败不影响其他副本
+      }
+    }
+  }
+
+  private static pathOf(dir: string): string {
+    return `${dir}/${Settings.FILE_NAME}`;
+  }
+
+  private static setValue(key: string, value: string): void {
+    const changed: boolean = Settings.values.get(key) !== value;
+    Settings.values.set(key, value);
+    Settings.writeLocal();
+    if (changed) {
+      Settings.notify();
+    }
+  }
+
+  private static getNumber(key: string, fallback: number): number {
+    const raw: string | undefined = Settings.values.get(key);
+    if (raw === undefined) {
+      return fallback;
+    }
+    const parsed: number = Number.parseInt(raw, 10);
+    return Number.isNaN(parsed) ? fallback : parsed;
+  }
+
+  private static getFloat(key: string, fallback: number): number {
+    const raw: string | undefined = Settings.values.get(key);
+    if (raw === undefined) {
+      return fallback;
+    }
+    const parsed: number = Number.parseFloat(raw);
+    return Number.isNaN(parsed) ? fallback : parsed;
+  }
+
+  private static getFlag(key: string): boolean {
+    return Settings.values.get(key) === '1';
+  }
+
+  private static getFlagOr(key: string, fallback: boolean): boolean {
+    const raw: string | undefined = Settings.values.get(key);
+    return raw === undefined ? fallback : raw === '1';
+  }
+
+  static layoutOfSubtype(code: string): number {
+    if (code === Settings.SUBTYPE_T9) {
+      return Settings.LAYOUT_T9;
+    }
+    if (code === Settings.SUBTYPE_QWERTY) {
+      return Settings.LAYOUT_QWERTY;
+    }
+    return -1;
+  }
+
+  static subtypeOfLayout(layout: number): string {
+    return layout === Settings.LAYOUT_T9 ? Settings.SUBTYPE_T9 : Settings.SUBTYPE_QWERTY;
+  }
+
+  // 默认使用九键布局，与 iOS 保持一致
+  static getLayout(): number {
+    return Settings.getNumber(KEY_LAYOUT, Settings.LAYOUT_T9);
+  }
+
+  static setLayout(layout: number): void {
+    Settings.setValue(KEY_LAYOUT, `${layout}`);
+  }
+
+  // 候选词数量固定为 9，不再作为可调设置暴露
+  static getPageSize(): number {
+    return Settings.DEFAULT_PAGE_SIZE;
+  }
+
+  static getTraditional(): boolean {
+    return Settings.getFlag(KEY_TRADITIONAL);
+  }
+
+  static setTraditional(traditional: boolean): void {
+    Settings.setValue(KEY_TRADITIONAL, traditional ? '1' : '0');
+  }
+
+  // 输入设置：默认值与 iOS 保持一致（联想、Emoji 默认开启，空格联想、首字母大写默认关闭）
+  static getChineseThink(): boolean {
+    return Settings.getFlagOr(KEY_CHINESE_THINK, true);
+  }
+
+  static setChineseThink(enabled: boolean): void {
+    Settings.setValue(KEY_CHINESE_THINK, enabled ? '1' : '0');
+  }
+
+  static getSpaceThink(): boolean {
+    return Settings.getFlagOr(KEY_SPACE_THINK, false);
+  }
+
+  static setSpaceThink(enabled: boolean): void {
+    Settings.setValue(KEY_SPACE_THINK, enabled ? '1' : '0');
+  }
+
+  static getAutoShift(): boolean {
+    return Settings.getFlagOr(KEY_AUTO_SHIFT, false);
+  }
+
+  static setAutoShift(enabled: boolean): void {
+    Settings.setValue(KEY_AUTO_SHIFT, enabled ? '1' : '0');
+  }
+
+  static getShowEmoji(): boolean {
+    return Settings.getFlagOr(KEY_SHOW_EMOJI, true);
+  }
+
+  static setShowEmoji(enabled: boolean): void {
+    Settings.setValue(KEY_SHOW_EMOJI, enabled ? '1' : '0');
+  }
+
+  // 剪贴板自动收录默认关闭：只有用户在设置里主动开启并授予读取权限后才生效
+  static getClipboardCollect(): boolean {
+    return Settings.getFlagOr(KEY_CLIPBOARD_COLLECT, false);
+  }
+
+  static setClipboardCollect(enabled: boolean): void {
+    Settings.setValue(KEY_CLIPBOARD_COLLECT, enabled ? '1' : '0');
+  }
+
+  static getClipboardLimit(): number {
+    return Settings.getNumber(KEY_CLIPBOARD_LIMIT, Settings.DEFAULT_CLIPBOARD_LIMIT);
+  }
+
+  static setClipboardLimit(limit: number): void {
+    Settings.setValue(KEY_CLIPBOARD_LIMIT, `${limit}`);
+  }
+
+  // 键盘设置：按键音量、按键气泡、候选词字号
+  static isKeyVolumeOn(): boolean {
+    return Settings.getFlagOr(KEY_KEY_VOLUME_ON, false);
+  }
+
+  static setKeyVolumeOn(enabled: boolean): void {
+    Settings.setValue(KEY_KEY_VOLUME_ON, enabled ? '1' : '0');
+  }
+
+  // 按下按键时是否在键帽上方显示放大气泡，默认开启
+  static getKeyBubble(): boolean {
+    return Settings.getFlagOr(KEY_KEY_BUBBLE, true);
+  }
+
+  static setKeyBubble(enabled: boolean): void {
+    Settings.setValue(KEY_KEY_BUBBLE, enabled ? '1' : '0');
+  }
+
+  static getKeyVolume(): number {
+    return Settings.getFloat(KEY_KEY_VOLUME, Settings.DEFAULT_KEY_VOLUME);
+  }
+
+  static setKeyVolume(volume: number): void {
+    Settings.setValue(KEY_KEY_VOLUME, volume.toFixed(2));
+  }
+
+  static getCandidateFontSize(): number {
+    return Settings.getNumber(KEY_CANDIDATE_FONT_SIZE, Settings.DEFAULT_CANDIDATE_FONT_SIZE);
+  }
+
+  static setCandidateFontSize(size: number): void {
+    Settings.setValue(KEY_CANDIDATE_FONT_SIZE, `${size}`);
+  }
+}

@@ -1,0 +1,18 @@
+{
+  "subtypes": [
+    {
+      "icon": "$media:startIcon",
+      "id": "yuyan_t9",
+      "label": "$string:subtype_t9",
+      "locale": "zh-CN",
+      "mode": "lower"
+    },
+    {
+      "icon": "$media:startIcon",
+      "id": "yuyan_qwerty",
+      "label": "$string:subtype_qwerty",
+      "locale": "zh-CN",
+      "mode": "lower"
+    }
+  ]
+}

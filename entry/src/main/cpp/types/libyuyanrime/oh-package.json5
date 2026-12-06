@@ -1,0 +1,6 @@
+{
+  "name": "libyuyanrime.so",
+  "types": "./index.d.ts",
+  "version": "1.0.0",
+  "description": "语燕 Rime NAPI 绑定"
+}

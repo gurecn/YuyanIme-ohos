@@ -1,0 +1,14 @@
+{
+  "src": [
+    "pages/Index",
+    "pages/Keyboard",
+    "pages/InputSettings",
+    "pages/KeyboardSettings",
+    "pages/ClipboardSettings",
+    "pages/OtherSettings",
+    "pages/PrivacyModeSettings",
+    "pages/About",
+    "pages/License",
+    "pages/Privacy"
+  ]
+}

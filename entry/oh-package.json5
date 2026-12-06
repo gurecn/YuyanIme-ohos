@@ -1,0 +1,11 @@
+{
+  "name": "entry",
+  "version": "1.0.0",
+  "description": "语燕输入法主模块",
+  "main": "",
+  "author": "",
+  "license": "BSD-3-Clause",
+  "dependencies": {
+    "libyuyanrime.so": "file:./src/main/cpp/types/libyuyanrime"
+  }
+}

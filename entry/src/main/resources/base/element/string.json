@@ -1,0 +1,36 @@
+{
+  "string": [
+    {
+      "name": "module_desc",
+      "value": "语燕输入法主模块"
+    },
+    {
+      "name": "EntryAbility_desc",
+      "value": "语燕输入法"
+    },
+    {
+      "name": "EntryAbility_label",
+      "value": "语燕输入法"
+    },
+    {
+      "name": "ime_desc",
+      "value": "语燕输入法键盘"
+    },
+    {
+      "name": "ime_label",
+      "value": "语燕输入法"
+    },
+    {
+      "name": "subtype_qwerty",
+      "value": "语燕全键"
+    },
+    {
+      "name": "subtype_t9",
+      "value": "语燕九键"
+    },
+    {
+      "name": "permission_pasteboard_reason",
+      "value": "读取剪贴板内容，用于键盘的剪贴板历史与快捷输入"
+    }
+  ]
+}

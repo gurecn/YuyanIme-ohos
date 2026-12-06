@@ -1,0 +1,181 @@
+import { InputMethodExtensionAbility, inputMethodEngine, inputMethod, InputMethodSubtype } from '@kit.IMEKit';
+import { Want } from '@kit.AbilityKit';
+import { BusinessError } from '@kit.BasicServicesKit';
+import { display } from '@kit.ArkUI';
+import { hilog } from '@kit.PerformanceAnalysisKit';
+import { RimeEngine } from '../core/RimeEngine';
+import { Settings } from '../core/Settings';
+import { PrivacyManager } from '../core/PrivacyMode';
+import { PANEL_BASE_HEIGHT_VP } from '../keyboard/PanelMetrics';
+
+const DOMAIN: number = 0x3200;
+const TAG: string = 'YYIRime';
+
+export default class YuyanImeExtension extends InputMethodExtensionAbility {
+  private panel: inputMethodEngine.Panel | undefined = undefined;
+  private panelReady: boolean = false;
+  private panelCreating: boolean = false;
+  private inputActive: boolean = false;
+  private ability: inputMethodEngine.InputMethodAbility = inputMethodEngine.getInputMethodAbility();
+  private inputStartHandler: (controller: inputMethodEngine.KeyboardController,
+    client: inputMethodEngine.InputClient) => void = () => {};
+  private inputStopHandler: () => void = () => {};
+  private subtypeHandler: (subtype: InputMethodSubtype) => void = () => {};
+
+  onCreate(want: Want): void {
+    Settings.init(this.context);
+    hilog.info(DOMAIN, TAG, 'ime extension onCreate');
+    try {
+      const mode: inputMethodEngine.SecurityMode = this.ability.getSecurityMode();
+      hilog.info(DOMAIN, TAG, 'security mode=%{public}d basic=%{public}s',
+        mode, `${mode === inputMethodEngine.SecurityMode.BASIC}`);
+    } catch (error) {
+      hilog.error(DOMAIN, TAG, 'get security mode failed: %{public}s', `${error}`);
+    }
+
+    this.inputStartHandler = (controller: inputMethodEngine.KeyboardController,
+      client: inputMethodEngine.InputClient) => {
+      hilog.info(DOMAIN, TAG, 'inputStart, show panel');
+      this.inputActive = true;
+      // 键盘进程常驻：应用侧改档后，新档位要在这里才能生效；待清理令牌会触发一次引擎重建
+      PrivacyManager.enforce(this.context);
+      // 面板页可能晚于 inputStart 创建而错过事件，把客户端与控制器放进 AppStorage 供面板兜底读取
+      AppStorage.setOrCreate('imeClient', client);
+      AppStorage.setOrCreate('imeController', controller);
+      this.ensurePanel();
+      this.showPanel();
+    };
+    this.inputStopHandler = () => {
+      hilog.info(DOMAIN, TAG, 'inputStop, hide panel');
+      this.inputActive = false;
+      AppStorage.delete('imeClient');
+      AppStorage.delete('imeController');
+      this.hidePanel();
+    };
+    // 系统切换子类型（语燕全键/语燕九键）时同步键盘布局
+    this.subtypeHandler = (subtype: InputMethodSubtype) => {
+      this.applySubtype(subtype);
+    };
+    this.ability.on('inputStart', this.inputStartHandler);
+    this.ability.on('inputStop', this.inputStopHandler);
+    this.ability.on('setSubtype', this.subtypeHandler);
+    this.logSubtypes();
+
+    // 引擎初始化会加载词典与会话，放到面板创建之后再执行，避免阻塞扩展启动
+    setTimeout(() => {
+      try {
+        // 有待清理令牌时先删用户词库再启动，避免旧词频被加载回来
+        hilog.info(DOMAIN, TAG, 'prepare engine start root=%{public}s', RimeEngine.appDir(this.context));
+        PrivacyManager.cleanupBeforeStart(this.context);
+        const prepared: boolean = RimeEngine.prepare(this.context);
+        hilog.info(DOMAIN, TAG, 'engine ready=%{public}s', `${prepared}`);
+        PrivacyManager.applyAfterStart(this.context);
+      } catch (error) {
+        hilog.error(DOMAIN, TAG, 'engine prepare failed: %{public}s', `${error}`);
+      }
+    }, 0);
+  }
+
+  private ensurePanel(): void {
+    if (this.panel !== undefined || this.panelCreating) {
+      return;
+    }
+    this.panelCreating = true;
+    hilog.info(DOMAIN, TAG, 'createPanel start');
+    this.ability.createPanel(this.context, {
+      type: inputMethodEngine.PanelType.SOFT_KEYBOARD,
+      flag: inputMethodEngine.PanelFlag.FLG_FIXED
+    }).then((panel: inputMethodEngine.Panel) => {
+      this.panel = panel;
+      // 常用语编辑需要临时加高面板，键盘页通过 AppStorage 拿到面板做 resize
+      AppStorage.setOrCreate('imePanel', panel);
+      hilog.info(DOMAIN, TAG, 'createPanel ok, setUiContent');
+      return panel.setUiContent('pages/Keyboard');
+    }).then(() => {
+      this.panelReady = true;
+      this.panelCreating = false;
+      hilog.info(DOMAIN, TAG, 'panel ready');
+      this.resizePanel();
+      if (this.inputActive) {
+        this.showPanel();
+      }
+    }).catch((error: Error) => {
+      const be = error as BusinessError;
+      this.panelCreating = false;
+      hilog.error(DOMAIN, TAG, 'create panel failed: code=%{public}d msg=%{public}s',
+        be.code, error.message);
+    });
+  }
+
+  private applySubtype(subtype: InputMethodSubtype): void {
+    const id: string = subtype === undefined || subtype.id === undefined ? '' : subtype.id;
+    const layout: number = Settings.layoutOfSubtype(id);
+    if (layout < 0) {
+      // 系统在输入法刚启动时可能下发 "undefined" 之类没有意义的子类型，不能用来重置布局
+      hilog.info(DOMAIN, TAG, 'subtype ignored id=%{public}s', id);
+      return;
+    }
+    hilog.info(DOMAIN, TAG, 'subtype id=%{public}s layout=%{public}d', id, layout);
+    AppStorage.setOrCreate('yuyanLayout', layout);
+    Settings.setLayout(layout);
+  }
+
+  private logSubtypes(): void {
+    try {
+      inputMethod.getInputMethodSetting().listCurrentInputMethodSubtype()
+        .then((subtypes: Array<InputMethodSubtype>) => {
+          hilog.info(DOMAIN, TAG, 'ime subtypes=%{public}s', JSON.stringify(subtypes));
+        })
+        .catch((error: BusinessError) => {
+          hilog.error(DOMAIN, TAG, 'list subtypes failed: %{public}s', error.message);
+        });
+    } catch (error) {
+      hilog.error(DOMAIN, TAG, 'list subtypes error: %{public}s', `${error}`);
+    }
+  }
+
+  private resizePanel(): void {
+    const panel = this.panel;
+    if (panel === undefined) {
+      return;
+    }
+    const screen = display.getDefaultDisplaySync();
+    // 300vp = 26vp 拼音预览 + 42vp 候选/工具栏 + 232vp 键盘
+    panel.resize(screen.width, Math.round(PANEL_BASE_HEIGHT_VP * screen.densityPixels)).catch((error: Error) => {
+      hilog.error(DOMAIN, TAG, 'resize panel failed: %{public}s', error.message);
+    });
+  }
+
+  private showPanel(): void {
+    const panel = this.panel;
+    if (!this.panelReady || panel === undefined) {
+      hilog.info(DOMAIN, TAG, 'panel not ready, skip show');
+      return;
+    }
+    panel.show().catch((error: Error) => {
+      hilog.error(DOMAIN, TAG, 'show panel failed: %{public}s', error.message);
+    });
+  }
+
+  private hidePanel(): void {
+    const panel = this.panel;
+    if (panel === undefined) {
+      return;
+    }
+    panel.hide().catch((error: Error) => {
+      hilog.error(DOMAIN, TAG, 'hide panel failed: %{public}s', error.message);
+    });
+  }
+
+  onDestroy(): void {
+    this.ability.off('inputStart', this.inputStartHandler);
+    this.ability.off('inputStop', this.inputStopHandler);
+    this.ability.off('setSubtype', this.subtypeHandler);
+    const panel = this.panel;
+    if (panel !== undefined) {
+      this.ability.destroyPanel(panel);
+      this.panel = undefined;
+      this.panelReady = false;
+    }
+  }
+}
