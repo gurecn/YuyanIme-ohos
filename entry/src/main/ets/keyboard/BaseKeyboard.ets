@@ -4,6 +4,7 @@ import { RimeContextInfo } from 'libyuyanrime.so';
 import { RimeEngine } from '../core/RimeEngine';
 import { Settings } from '../core/Settings';
 import { CandidateSource, KEY_CODE_BACKSPACE, KEY_CODE_RETURN, KEY_CODE_SPACE, LayoutMode } from './KeyboardTypes';
+import { CANDIDATE_PANEL_BATCH } from './PanelMetrics';
 
 const DOMAIN: number = 0x3200;
 const TAG: string = 'YYIRime';
@@ -28,6 +29,8 @@ export abstract class BaseKeyboard {
   isLastPage: boolean = true;
   // 候选栏内容与来源一致，点击时据此决定是走引擎选词还是直接上屏
   candidateSource: CandidateSource = CandidateSource.ENGINE;
+  // 展开候选面板时按整屏容量取候选；0 表示仍用设置里的每页条数
+  expandPageSize: number = 0;
 
   private client: inputMethodEngine.InputClient | undefined = undefined;
   private controller: inputMethodEngine.KeyboardController | undefined = undefined;
@@ -103,11 +106,45 @@ export abstract class BaseKeyboard {
     if (!RimeEngine.isPrepared()) {
       return;
     }
-    RimeEngine.setPageSize(Settings.getPageSize());
+    this.applyPageSize();
     RimeEngine.ensureSchema(this.schemaId());
     RimeEngine.setOption('ascii_mode', false);
     RimeEngine.setOption('traditionalization', Settings.getTraditional());
     RimeEngine.setOption('emoji', Settings.getShowEmoji());
+  }
+
+  // 展开面板用整屏容量当页大小，一屏即一页；收起后回到设置值，候选栏的翻页语义不变
+  private applyPageSize(): void {
+    if (!RimeEngine.isPrepared()) {
+      return;
+    }
+    RimeEngine.setPageSize(this.expandPageSize > 0 ? this.expandPageSize : Settings.getPageSize());
+  }
+
+  // 展开面板一屏放不下：先把引擎每页扩到一批候选，滚到底再由 growCandidatePanel 续取
+  openCandidatePanel(): void {
+    this.expandPageSize = Math.max(CANDIDATE_PANEL_BATCH, Settings.getPageSize());
+    this.applyPageSize();
+    this.refresh();
+  }
+
+  // 继续扩大引擎页，已取到的候选仍在前，绝对下标不变
+  growCandidatePanel(): void {
+    if (this.expandPageSize === 0) {
+      return;
+    }
+    this.expandPageSize += CANDIDATE_PANEL_BATCH;
+    this.applyPageSize();
+    this.refresh();
+  }
+
+  closeCandidatePanel(): void {
+    if (this.expandPageSize === 0) {
+      return;
+    }
+    this.expandPageSize = 0;
+    this.applyPageSize();
+    this.refresh();
   }
 
   private schemaId(): string {

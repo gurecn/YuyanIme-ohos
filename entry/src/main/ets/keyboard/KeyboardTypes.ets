@@ -14,7 +14,6 @@ export enum PanelMode {
   LAYOUTS = 4,
   SHORTCUTS = 5,
   CLIPBOARD = 6,
-  // 独立数字键盘（九宫格），与符号键盘分离，对齐 iOS YYINumKeyboardView
   NUMBER = 7
 }
 
@@ -28,6 +27,11 @@ export interface KeyChoices {
   chars: string[];
   initial: number;
   sub: string;
+}
+
+export interface CandidateCell {
+  index: number;
+  span: number;
 }
 
 export const KEY_CODE_BACKSPACE: number = 0xFF08;
@@ -47,7 +51,6 @@ export class KeyboardCommand {
   static readonly COMMA: string = 'comma';
   static readonly PERIOD: string = 'period';
   static readonly SYMBOLS: string = 'symbols';
-  // 123 键：切到独立数字键盘（与符号键盘分离，与 iOS 一致）
   static readonly NUMBER: string = 'number';
   static readonly LETTERS: string = 'letters';
   static readonly EMOJI: string = 'emoji';
@@ -62,6 +65,7 @@ export class KeyboardCommand {
   static readonly RESET: string = 'reset';
   static readonly PAGE_UP: string = 'pageUp';
   static readonly PAGE_DOWN: string = 'pageDown';
+  static readonly CANDIDATE_PANEL: string = 'candidatePanel';
   // 符号面板右侧列：网格纵向翻页与锁定（不经过引擎）
   static readonly SYMBOL_PAGE_UP: string = 'symbolPageUp';
   static readonly SYMBOL_PAGE_DOWN: string = 'symbolPageDown';

@@ -11,6 +11,7 @@ import { ClipboardItem, Clipboard } from '../core/Clipboard';
 import { Recents } from '../core/Recents';
 import { BaseKeyboard, TextSink } from '../keyboard/BaseKeyboard';
 import {
+  CandidateCell,
   CandidateSource,
   KeyboardCommand,
   KEY_CODE_APOSTROPHE,
@@ -59,7 +60,13 @@ import {
 } from '../keyboard/KeyboardTheme';
 import { QwertyKeyboard } from '../keyboard/QwertyKeyboard';
 import { T9Keyboard } from '../keyboard/T9Keyboard';
-import { EDITOR_STRIP_HEIGHT_VP, PANEL_BASE_HEIGHT_VP } from '../keyboard/PanelMetrics';
+import {
+  CANDIDATE_PANEL_COLUMNS,
+  CANDIDATE_PANEL_ROWS,
+  CANDIDATE_PANEL_SIDE_WIDTH,
+  EDITOR_STRIP_HEIGHT_VP,
+  PANEL_BASE_HEIGHT_VP
+} from '../keyboard/PanelMetrics';
 
 const DOMAIN: number = 0x3200;
 const TAG: string = 'YYIRime';
@@ -96,6 +103,12 @@ class EditorSink implements TextSink {
 @Component
 struct Keyboard {
   @State candidates: string[] = [];
+  // 候选是否来自引擎：联想词没有可翻页的引擎候选，不显示展开入口
+  @State candidatesFromEngine: boolean = true;
+  // 展开候选面板：候选铺满候选栏与键盘区域
+  @State candidatesExpanded: boolean = false;
+  @State expandGridWidth: number = 0;
+  @State expandGridHeight: number = 0;
   @State composition: string = '';
   // 预览栏文本由 @State 驱动：直接调方法读非响应式的 keyboard 对象不会触发刷新
   @State preview: string = '';
@@ -133,6 +146,15 @@ struct Keyboard {
   @State emojiGridHeight: number = 0;
   @State symbolPressedIndex: number = -1;
   @State emojiPressedIndex: number = -1;
+  @State expandPressedIndex: number = -1;
+  // 展开候选网格的内容高度，上翻/下翻与自动续取据此判断是否到底
+  @State expandContentHeight: number = 0;
+  // 展开期间的编码快照：编码变化说明候选换了一批，网格回到顶部
+  private expandComposition: string = '';
+  // 续取候选后待执行的一屏滚动，等内容高度测量更新后再滚，避免滚动范围还是旧的
+  private pendingGrowScroll: boolean = false;
+  // 续取一批候选尚未排版完成，避免滚动事件连续触发重复续取
+  private loadingMore: boolean = false;
   @State pressedKey: string = '';
   @State sideKeyPressed: string = '';
   private keyBubbleOn: boolean = true;
@@ -153,7 +175,7 @@ struct Keyboard {
   private englishBeforeEditor: boolean = false;
   // 编码是否由用户手动改过；NO 时内容变化自动预览引擎派生的默认码
   private codeEditedByUser: boolean = false;
-  // 英文最近输入的文本尾部，用于自动首字母大写判断句首（对齐 iOS 的 documentContextBeforeInput）
+  // 英文最近输入的文本尾部，用于自动首字母大写判断句首
   private englishTail: string = '';
   // 内容框横向滚动器与可视宽度（vp），用于让光标始终可见
   private contentScroller: Scroller = new Scroller();
@@ -169,12 +191,13 @@ struct Keyboard {
   private pressChoices: string[] = [];
   private pressInitial: number = 0;
   private pressCommand: string = '';
-  // 删除键长按连删：按住 400ms 后每 50ms 删一次（对齐 iOS kDeleteTimer 0.05s）
+  // 删除键长按连删：按住 400ms 后每 50ms 删一次
   private deleteHoldTimer: number = -1;
   private deleteRepeatTimer: number = -1;
   private deleteRepeating: boolean = false;
   private symbolScroller: Scroller = new Scroller();
   private emojiScroller: Scroller = new Scroller();
+  private expandScroller: Scroller = new Scroller();
   // 符号/数字/表情之间的切换栈，对应 iOS 的 _keyboardRecoderArray：返回键回到上一个键盘
   private panelHistory: PanelMode[] = [];
   private settingsListener: () => void = () => {};
@@ -194,6 +217,8 @@ struct Keyboard {
       client: inputMethodEngine.InputClient) => {
       // 新输入会话不继承上一次的草稿重定向，避免把文字吞进面板
       this.exitShortcutEditor();
+      // 换输入框也不带着展开候选面板，回到键盘再收
+      this.closeCandidatePanel();
       this.controller = controller;
       this.client = client;
       this.loadSettings();
@@ -267,11 +292,199 @@ struct Keyboard {
     const keyboard: BaseKeyboard = this.keyboard;
     this.composition = keyboard.composition;
     this.candidates = keyboard.candidates.slice();
+    this.candidatesFromEngine = keyboard.candidateSource === CandidateSource.ENGINE;
     this.pageNo = keyboard.pageNo;
     this.isLastPage = keyboard.isLastPage;
     this.pinyinList = keyboard.pinyinList().slice();
     this.pinyinCode = keyboard.pinyinCode();
     this.preview = keyboard.previewText();
+    if (this.candidatesExpanded && this.candidates.length === 0) {
+      this.closeCandidatePanel();
+    }
+    // 编码变了说明候选换了一批，网格回到顶部
+    if (this.candidatesExpanded && this.composition !== this.expandComposition) {
+      this.expandComposition = this.composition;
+      this.pendingGrowScroll = false;
+      this.loadingMore = false;
+      this.scrollExpandToTop();
+    }
+  }
+
+  // ---- 展开候选面板 ----
+  // 展开时先向引擎取一批候选，滚到底再续取，翻页靠滚动
+  private toggleCandidatePanel(): void {
+    if (this.candidatesExpanded) {
+      this.closeCandidatePanel();
+      return;
+    }
+    this.candidatesExpanded = true;
+    this.expandComposition = '';
+    this.expandContentHeight = 0;
+    this.pendingGrowScroll = false;
+    this.loadingMore = false;
+    this.keyboard.openCandidatePanel();
+    this.syncFromKeyboard();
+  }
+
+  private closeCandidatePanel(): void {
+    if (!this.candidatesExpanded) {
+      return;
+    }
+    this.candidatesExpanded = false;
+    this.expandComposition = '';
+    this.expandContentHeight = 0;
+    this.pendingGrowScroll = false;
+    this.loadingMore = false;
+    this.keyboard.closeCandidatePanel();
+    this.syncFromKeyboard();
+  }
+
+  // 展开面板：上一屏/下一屏滚动，滚到底还有候选就向引擎续取一批
+  private pageCandidates(keycode: number): void {
+    if (!this.candidatesExpanded) {
+      return;
+    }
+    const viewport: number = this.expandViewportHeight();
+    if (keycode === KEY_CODE_PAGE_UP) {
+      this.expandScroller.scrollBy(0, -viewport);
+      return;
+    }
+    // 绝对位置一律直接问 Scroller，避免状态滞后导致按钮失效
+    const remaining: number = this.expandLoadedHeight() - viewport - this.expandOffsetY();
+    if (remaining > 0.5) {
+      this.expandScroller.scrollBy(0, viewport);
+      return;
+    }
+    if (!this.isLastPage) {
+      this.loadMoreCandidates();
+      // 新一批候选要等布局完成、内容高度更新后再滚，否则滚动范围还是旧的，会停在原位
+      this.pendingGrowScroll = true;
+      setTimeout(() => {
+        this.flushPendingGrowScroll();
+      }, 50);
+    }
+  }
+
+  // 向引擎续取一批候选：下翻键到底或滑到接近底部都走这里
+  private loadMoreCandidates(): void {
+    if (!this.candidatesExpanded || this.isLastPage || this.loadingMore) {
+      return;
+    }
+    this.loadingMore = true;
+    this.keyboard.growCandidatePanel();
+    this.syncFromKeyboard();
+    // 排版完成后会在内容高度变化时解除，这里只是兜底
+    setTimeout(() => {
+      this.loadingMore = false;
+    }, 300);
+  }
+
+  // 滑到离底部不到一行时自动续取，候选才能一路滑下去
+  private maybeLoadMoreCandidates(): void {
+    if (!this.candidatesExpanded || this.isLastPage || this.loadingMore) {
+      return;
+    }
+    const bottom: number = this.expandOffsetY() + this.expandViewportHeight();
+    if (bottom < this.expandLoadedHeight() - this.candidateRowHeight()) {
+      return;
+    }
+    this.loadMoreCandidates();
+  }
+
+  // 续取一批候选后滚动一屏：优先等内容高度测量更新，超时兜底且只执行一次
+  private flushPendingGrowScroll(): void {
+    if (!this.pendingGrowScroll || !this.candidatesExpanded) {
+      this.pendingGrowScroll = false;
+      return;
+    }
+    this.pendingGrowScroll = false;
+    this.expandScroller.scrollBy(0, this.expandViewportHeight());
+  }
+
+  private expandViewportHeight(): number {
+    return this.expandGridHeight > 0 ? this.expandGridHeight : CANDIDATE_PANEL_ROWS * 46;
+  }
+
+  private expandLoadedHeight(): number {
+    if (this.expandContentHeight > 0) {
+      return this.expandContentHeight;
+    }
+    return this.candidateRows().length * this.candidateRowHeight();
+  }
+
+  private expandOffsetY(): number {
+    const offset = this.expandScroller.currentOffset();
+    return offset === undefined ? 0 : offset.yOffset;
+  }
+
+  // 刚展开时 Scroll 还没挂载，取不到 offset 说明本来就在顶部
+  private scrollExpandToTop(): void {
+    if (!this.candidatesExpanded) {
+      return;
+    }
+    const offset = this.expandScroller.currentOffset();
+    if (offset !== undefined) {
+      this.expandScroller.scrollEdge(Edge.Top);
+    }
+  }
+
+  // 网格排布：按 4 列基准宽给每格定列跨度，装满 4 列换行
+  private candidateRows(): CandidateCell[][] {
+    const columnWidth: number = (this.candidateGridWidth() - 1.5) / CANDIDATE_PANEL_COLUMNS;
+    const rows: CandidateCell[][] = [];
+    let row: CandidateCell[] = [];
+    let used: number = 0;
+    for (let index = 0; index < this.candidates.length; index++) {
+      const cell: CandidateCell = { index: index, span: this.candidateSpan(this.candidates[index], columnWidth) };
+      if (used + cell.span > CANDIDATE_PANEL_COLUMNS) {
+        rows.push(row);
+        row = [];
+        used = 0;
+      }
+      row.push(cell);
+      used += cell.span;
+    }
+    if (row.length > 0) {
+      rows.push(row);
+    }
+    return rows;
+  }
+
+  // 不超过 1 列宽占 1 列，不超过 2 列宽占 2 列，更长的独占一行
+  private candidateSpan(text: string, columnWidth: number): number {
+    const width: number = this.candidateCellWidth(text);
+    if (width <= columnWidth) {
+      return 1;
+    }
+    return width <= columnWidth * 2 ? 2 : CANDIDATE_PANEL_COLUMNS;
+  }
+
+  // 格宽按文字宽度估算。
+  // 这里文字在整格里居中，留 16 就够，两个常用字也能在 360vp 屏上排满 4 列
+  private candidateCellWidth(text: string): number {
+    let units: number = 0;
+    for (let i = 0; i < text.length; i++) {
+      units += text.charCodeAt(i) > 0xFF ? 1 : 0.55;
+    }
+    return Math.round(units * this.candidateFontSize + 16);
+  }
+
+  // 首帧还没有 onAreaChange 的测量值，按横向扣掉左右两列估算，避免整页都排成独占一行
+  private candidateGridWidth(): number {
+    if (this.expandGridWidth > 0) {
+      return this.expandGridWidth;
+    }
+    const panelWidth: number = this.panelWidth > 0 ? this.panelWidth : 360;
+    const leftWidth: number = this.pinyinList.length > 0 ? CANDIDATE_PANEL_SIDE_WIDTH : 0;
+    return panelWidth - leftWidth - CANDIDATE_PANEL_SIDE_WIDTH;
+  }
+
+  // 行高按可见行数均分面板高度
+  private candidateRowHeight(): number {
+    if (this.expandGridHeight <= 0) {
+      return 46;
+    }
+    return Math.floor(this.expandGridHeight / CANDIDATE_PANEL_ROWS * 100) / 100;
   }
 
   // ---- 符号 / 表情网格 ----
@@ -516,6 +729,7 @@ struct Keyboard {
     }
     if (command.startsWith('candidate:')) {
       this.keyboard.selectCandidate(Number.parseInt(command.substring(10), 10));
+      this.closeCandidatePanel();
       this.syncFromKeyboard();
       return;
     }
@@ -557,9 +771,11 @@ struct Keyboard {
       this.keyboard.sendKey(KEY_CODE_PERIOD);
       this.trackEnglishText('.');
     } else if (command === KeyboardCommand.PAGE_UP) {
-      this.keyboard.pageKey(KEY_CODE_PAGE_UP);
+      this.pageCandidates(KEY_CODE_PAGE_UP);
     } else if (command === KeyboardCommand.PAGE_DOWN) {
-      this.keyboard.pageKey(KEY_CODE_PAGE_DOWN);
+      this.pageCandidates(KEY_CODE_PAGE_DOWN);
+    } else if (command === KeyboardCommand.CANDIDATE_PANEL) {
+      this.toggleCandidatePanel();
     } else if (command === KeyboardCommand.RESET) {
       this.keyboard.resetComposition();
     } else if (command === KeyboardCommand.ENGLISH) {
@@ -1445,6 +1661,17 @@ struct Keyboard {
     }
   }
 
+  // 展开候选网格里格子的按下高亮：抬起或取消复位，选中项由点击/长按各自处理
+  private trackExpandPress(index: number, event: TouchEvent): void {
+    if (event.type === TouchType.Down) {
+      this.expandPressedIndex = index;
+    } else if (event.type === TouchType.Up || event.type === TouchType.Cancel) {
+      if (this.expandPressedIndex === index) {
+        this.expandPressedIndex = -1;
+      }
+    }
+  }
+
   private resetPress(): void {
     this.pressedKey = '';
     this.bubbleVisible = false;
@@ -1465,35 +1692,40 @@ struct Keyboard {
         }
         // 拼音预览常显，菜单栏位置不随面板切换跳动
         this.previewBar()
-        if (!this.shortcutEditing && this.panelMode === PanelMode.SHORTCUTS) {
-          // 常用语列表页：拼音栏保持在上，同一个菜单栏槽位换成专属工具栏（返回+标题、加号），与 iOS 一致
-          this.shortcutToolbar()
-        } else if (this.candidates.length === 0) {
-          this.menuBar()
+        if (this.candidatesExpanded) {
+          // 展开候选面板盖住候选栏与键盘，只留上面的编码预览
+          this.candidateExpandPanel()
         } else {
-          this.candidateBar()
-        }
-
-        if (this.panelMode === PanelMode.LETTERS) {
-          if (this.layoutMode === LayoutMode.QWERTY) {
-            this.qwertyPanel()
+          if (!this.shortcutEditing && this.panelMode === PanelMode.SHORTCUTS) {
+            // 常用语列表页：拼音栏保持在上，同一个菜单栏槽位换成专属工具栏（返回+标题、加号）
+            this.shortcutToolbar()
+          } else if (this.candidates.length === 0) {
+            this.menuBar()
           } else {
-            this.t9Panel()
+            this.candidateBar()
           }
-        } else if (this.panelMode === PanelMode.NUMBER) {
-          this.numberPanel()
-        } else if (this.panelMode === PanelMode.SYMBOLS) {
-          this.symbolPanel()
-        } else if (this.panelMode === PanelMode.EMOJI) {
-          this.emojiPanel()
-        } else if (this.panelMode === PanelMode.LAYOUTS) {
-          this.layoutPanel()
-        } else if (this.panelMode === PanelMode.SHORTCUTS) {
-          this.shortcutPanel()
-        } else if (this.panelMode === PanelMode.CLIPBOARD) {
-          this.clipboardPanel()
-        } else {
-          this.settingsPanel()
+
+          if (this.panelMode === PanelMode.LETTERS) {
+            if (this.layoutMode === LayoutMode.QWERTY) {
+              this.qwertyPanel()
+            } else {
+              this.t9Panel()
+            }
+          } else if (this.panelMode === PanelMode.NUMBER) {
+            this.numberPanel()
+          } else if (this.panelMode === PanelMode.SYMBOLS) {
+            this.symbolPanel()
+          } else if (this.panelMode === PanelMode.EMOJI) {
+            this.emojiPanel()
+          } else if (this.panelMode === PanelMode.LAYOUTS) {
+            this.layoutPanel()
+          } else if (this.panelMode === PanelMode.SHORTCUTS) {
+            this.shortcutPanel()
+          } else if (this.panelMode === PanelMode.CLIPBOARD) {
+            this.clipboardPanel()
+          } else {
+            this.settingsPanel()
+          }
         }
       }
       .width('100%')
@@ -1681,26 +1913,146 @@ struct Keyboard {
       .scrollBar(BarState.Off)
       .alignListItem(ListItemAlign.Start)
       .layoutWeight(1)
-
-      if (this.pageNo > 0) {
-        Text('‹')
-          .fontSize(20)
-          .fontColor('#3478F6')
-          .padding({ left: 8, right: 8 })
-          .onClick(() => this.dispatch(KeyboardCommand.PAGE_UP))
-      }
-      if (this.composition.length > 0 && !this.isLastPage) {
-        Text('›')
-          .fontSize(20)
-          .fontColor('#3478F6')
-          .padding({ left: 8, right: 8 })
-          .onClick(() => this.dispatch(KeyboardCommand.PAGE_DOWN))
+      if (this.candidatesFromEngine) {
+        Row() {
+          Image($r('app.media.kb_arr_right'))
+            .width(20)
+            .height(20)
+            .objectFit(ImageFit.Contain)
+        }
+        .width(48)
+        .height('100%')
+        .justifyContent(FlexAlign.Center)
+        .backgroundColor(Color.White)
+        .shadow({ radius: 3, color: '#91A9B1C1', offsetX: 0, offsetY: 1 })
+        .onClick(() => this.dispatch(KeyboardCommand.CANDIDATE_PANEL))
       }
     }
     .width('100%')
     .height(42)
-    .padding({ left: 12, right: 8 })
+    .padding({ left: 12, right: 0 })
     .backgroundColor('#F5F5F5')
+  }
+
+  // 展开候选面板
+  // 左列候选拼音（九键）+ 中间整屏候选网格 + 右列 删除/重输/上翻/下翻/返回
+  @Builder
+  candidateExpandPanel() {
+    Row() {
+      if (this.pinyinList.length > 0) {
+        Column() {
+          List() {
+            ForEach(this.pinyinList, (item: string, index: number) => {
+              ListItem() {
+                this.leftCell(item, index)
+              }
+            }, (item: string, index: number) => `expand-pinyin-${index}-${item}`)
+          }
+          .layoutWeight(1)
+          .width('100%')
+          .scrollBar(BarState.Off)
+          .divider({ strokeWidth: 0.5, color: '#AEB3BA' })
+        }
+        .width(CANDIDATE_PANEL_SIDE_WIDTH)
+        .height('100%')
+        .backgroundColor(FUNCTION_BG)
+      }
+
+      Scroll(this.expandScroller) {
+        Column() {
+          ForEach(this.candidateRows(), (row: CandidateCell[], rowIndex: number) => {
+            Row() {
+              ForEach(row, (cell: CandidateCell, colIndex: number) => {
+                Text(this.candidates[cell.index])
+                  .fontSize(this.candidateFontSize)
+                  .fontColor(KEY_COLOR)
+                  .maxLines(1)
+                  .textOverflow({ overflow: TextOverflow.Ellipsis })
+                  // iOS 一行内的格子等宽平分（span 只决定一行能放几个），长词也能完整展示
+                  .layoutWeight(1)
+                  .height(this.candidateRowHeight())
+                  .textAlign(TextAlign.Center)
+                  .backgroundColor(this.expandPressedIndex === cell.index ? KEY_PRESSED : KEY_BG)
+                  .border({
+                    width: { right: colIndex === row.length - 1 ? 0 : 0.5, bottom: 0.5 },
+                    color: '#DBE2EC'
+                  })
+                  .onTouch((event: TouchEvent) => this.trackExpandPress(cell.index, event))
+                  .gesture(
+                    GestureGroup(GestureMode.Exclusive,
+                      LongPressGesture({ repeat: false, duration: 400 })
+                        .onAction(() => {
+                          this.expandPressedIndex = -1;
+                          this.onCandidateLongPress(cell.index);
+                        }),
+                      TapGesture()
+                        .onAction(() => {
+                          this.expandPressedIndex = -1;
+                          this.dispatch(KeyboardCommand.candidate(cell.index));
+                        })
+                    )
+                  )
+              }, (cell: CandidateCell) => `expand-cell-${cell.index}-${this.candidates[cell.index]}`)
+            }
+            .width('100%')
+            .height(this.candidateRowHeight())
+          }, (row: CandidateCell[], rowIndex: number) => `expand-row-${rowIndex}-${row.length}-${row[0].index}`)
+        }
+        .width('100%')
+        .onAreaChange((oldArea: Area, newArea: Area) => {
+          const height: number = Number(newArea.height);
+          const grown: boolean = height > Number(oldArea.height) + 0.5;
+          if (height > 0 && height !== this.expandContentHeight) {
+            this.expandContentHeight = height;
+          }
+          // 续取的一批已经排好版，这时滚动范围才是新的
+          if (grown) {
+            this.loadingMore = false;
+            if (this.pendingGrowScroll) {
+              setTimeout(() => {
+                this.flushPendingGrowScroll();
+              }, 0);
+            }
+          }
+        })
+      }
+      .layoutWeight(1)
+      .height('100%')
+      .scrollBar(BarState.Off)
+      .align(Alignment.TopStart)
+      .backgroundColor(KEY_BG)
+      .onDidScroll((xOffset: number, yOffset: number) => {
+        // 回调参数是每帧滚动增量，绝对位置要以 Scroller 为准；滑到接近底部自动续取
+        this.maybeLoadMoreCandidates();
+      })
+      .onScrollStop(() => {
+        this.maybeLoadMoreCandidates();
+      })
+      .onAreaChange((oldArea: Area, newArea: Area) => {
+        const width: number = Number(newArea.width);
+        const height: number = Number(newArea.height);
+        if (width > 0 && width !== this.expandGridWidth) {
+          this.expandGridWidth = width;
+        }
+        if (height > 0 && height !== this.expandGridHeight) {
+          this.expandGridHeight = height;
+        }
+      })
+
+      Column({ space: 4 }) {
+        this.sideIconKey($r('app.media.kb_del'), KeyboardCommand.BACKSPACE, SIDE_KEY_BG, true)
+        this.sideTextKey('重输', KeyboardCommand.RESET, SIDE_KEY_BG, KEY_COLOR)
+        this.sideIconKey($r('app.media.kb_arr_up'), KeyboardCommand.PAGE_UP, SIDE_KEY_BG, true)
+        this.sideIconKey($r('app.media.kb_arr_down'), KeyboardCommand.PAGE_DOWN, SIDE_KEY_BG, true)
+        this.sideTextKey('返回', KeyboardCommand.CANDIDATE_PANEL, SIDE_KEY_BG, ACCENT_COLOR)
+      }
+      .width(CANDIDATE_PANEL_SIDE_WIDTH)
+      .height('100%')
+    }
+    .layoutWeight(1)
+    .width('100%')
+    .padding({ top: 4, bottom: 4 })
+    .backgroundColor(PANEL_BG)
   }
 
   @Builder
@@ -1921,9 +2273,9 @@ struct Keyboard {
       .height('100%')
 
       Column({ space: 4 }) {
-        this.sideIconKey($r('app.media.kb_del'), KeyboardCommand.BACKSPACE, SIDE_KEY_BG)
-        this.sideIconKey($r('app.media.kb_arr_up'), KeyboardCommand.SYMBOL_PAGE_UP, SIDE_KEY_BG)
-        this.sideIconKey($r('app.media.kb_arr_down'), KeyboardCommand.SYMBOL_PAGE_DOWN, SIDE_KEY_BG)
+        this.sideIconKey($r('app.media.kb_del'), KeyboardCommand.BACKSPACE, SIDE_KEY_BG, true)
+        this.sideIconKey($r('app.media.kb_arr_up'), KeyboardCommand.SYMBOL_PAGE_UP, SIDE_KEY_BG, true)
+        this.sideIconKey($r('app.media.kb_arr_down'), KeyboardCommand.SYMBOL_PAGE_DOWN, SIDE_KEY_BG, true)
         this.lockKey()
         this.sideTextKey('返回', KeyboardCommand.LETTERS, SIDE_KEY_BG, ACCENT_COLOR)
       }
@@ -2103,7 +2455,7 @@ struct Keyboard {
       .height('100%')
 
       Column({ space: 5 }) {
-        this.sideIconKey($r('app.media.kb_del'), KeyboardCommand.BACKSPACE, KEY_BG)
+        this.sideIconKey($r('app.media.kb_del'), KeyboardCommand.BACKSPACE, KEY_BG, true)
         this.sideTextKey('@', KeyboardCommand.raw('@'), KEY_BG, KEY_COLOR)
         this.sideTextKey('返回', KeyboardCommand.LETTERS, KEY_BG, KEY_COLOR)
         this.sideEnterKey()
@@ -2775,9 +3127,9 @@ struct Keyboard {
     .onClick(() => this.dispatch(KeyboardCommand.SYMBOL_LOCK))
   }
 
-  // 侧栏图标键：高度由父列均分（符号/数字面板的右侧竖列）
+  // 侧栏图标键：高度由父列均分（符号/数字面板的右侧竖列）；enabled 为假时只置灰不响应
   @Builder
-  sideIconKey(icon: Resource, command: string, background: string) {
+  sideIconKey(icon: Resource, command: string, background: string, enabled: boolean) {
     Row() {
       Image(icon)
         .width(26)
@@ -2791,6 +3143,8 @@ struct Keyboard {
     .borderRadius(6)
     .backgroundColor(background)
     .stateStyles({ pressed: { .backgroundColor('#DFE4EA') } })
+    .opacity(enabled ? 1 : 0.4)
+    .enabled(enabled)
     .onClick(() => {
       // 删除键的单击与长按连删统一走触摸逻辑，避免抬起时再删一次
       if (command !== KeyboardCommand.BACKSPACE) {
