@@ -15,3 +15,6 @@ export const CATEGORY_ACTIVE: string = '#DBDEE7';
 export const CATEGORY_TEXT: string = '#5D5D5D';
 // 符号面板右侧竖列（删除/翻页/锁定/返回）的浅色底
 export const SIDE_KEY_BG: string = '#F7F7F7';
+// 展开候选面板右侧竖列的分隔底色（iOS 为 0.5 间隙露出 #E3E3E3）
+export const SIDE_KEY_SEPARATOR: string = '#E3E3E3';
+export const SIDE_KEY_PRESSED: string = '#EEEEEE';

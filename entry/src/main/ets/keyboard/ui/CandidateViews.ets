@@ -5,7 +5,8 @@ import {
   KEY_BG,
   KEY_COLOR,
   KEY_PRESSED,
-  PANEL_BG
+  PANEL_BG,
+  SIDE_KEY_SEPARATOR
 } from '../KeyboardTheme';
 import {
   CANDIDATE_PANEL_COLUMNS,
@@ -228,20 +229,24 @@ export struct CandidateExpandPanel {
         }
       })
 
-      Column({ space: 4 }) {
+      // 右侧功能列对齐 iOS：方形无缝键，0.5 间隔露出分隔底色
+      // 返回放第一格，与候选栏右上角的展开入口同位置（哪里进哪里出），也避免误触删除
+      Column({ space: 0.5 }) {
+        SideTextKey({ label: '返回', color: ACCENT_COLOR, flush: true, onTap: () => this.onCollapse() })
         SideIconKey({
           icon: $r('app.media.kb_del'),
           deleteMode: true,
+          flush: true,
           onTouchKey: (event: TouchEvent) => this.onDeleteTouch(event)
         })
-        SideTextKey({ label: '重输', onTap: () => this.onReset() })
+        SideTextKey({ label: '重输', flush: true, onTap: () => this.onReset() })
         // 上翻/下翻始终可点：到顶/到底时点击只是滚不动（对齐 iOS 的 MAX/MIN 夹取）
-        SideIconKey({ icon: $r('app.media.kb_arr_up'), onTap: () => this.pageUp() })
-        SideIconKey({ icon: $r('app.media.kb_arr_down'), onTap: () => this.pageDown() })
-        SideTextKey({ label: '返回', color: ACCENT_COLOR, onTap: () => this.onCollapse() })
+        SideIconKey({ icon: $r('app.media.kb_arr_up'), flush: true, onTap: () => this.pageUp() })
+        SideIconKey({ icon: $r('app.media.kb_arr_down'), flush: true, onTap: () => this.pageDown() })
       }
       .width(CANDIDATE_PANEL_SIDE_WIDTH)
       .height('100%')
+      .backgroundColor(SIDE_KEY_SEPARATOR)
     }
     .layoutWeight(1)
     .width('100%')
