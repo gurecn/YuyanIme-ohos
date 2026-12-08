@@ -40,8 +40,6 @@ export const KEY_CODE_SPACE: number = 0x20;
 export const KEY_CODE_COMMA: number = 0x2C;
 export const KEY_CODE_PERIOD: number = 0x2E;
 export const KEY_CODE_APOSTROPHE: number = 0x27;
-export const KEY_CODE_PAGE_UP: number = 0xFF55;
-export const KEY_CODE_PAGE_DOWN: number = 0xFF56;
 
 export class KeyboardCommand {
   static readonly BACKSPACE: string = 'backspace';
@@ -63,13 +61,7 @@ export class KeyboardCommand {
   static readonly CLEAR_CLIPBOARD: string = 'clearClipboard';
   static readonly MORE_SETTINGS: string = 'moreSettings';
   static readonly RESET: string = 'reset';
-  static readonly PAGE_UP: string = 'pageUp';
-  static readonly PAGE_DOWN: string = 'pageDown';
   static readonly CANDIDATE_PANEL: string = 'candidatePanel';
-  // 符号面板右侧列：网格纵向翻页与锁定（不经过引擎）
-  static readonly SYMBOL_PAGE_UP: string = 'symbolPageUp';
-  static readonly SYMBOL_PAGE_DOWN: string = 'symbolPageDown';
-  static readonly SYMBOL_LOCK: string = 'symbolLock';
 
   // 字符上屏：走引擎按键流程（含长按候选、分词）
   static char(ch: string): string {

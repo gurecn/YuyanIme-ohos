@@ -1,0 +1,388 @@
+import { CandidateCell, KeyboardCommand } from '../KeyboardTypes';
+import {
+  ACCENT_COLOR,
+  FUNCTION_BG,
+  KEY_BG,
+  KEY_COLOR,
+  KEY_PRESSED,
+  PANEL_BG
+} from '../KeyboardTheme';
+import {
+  CANDIDATE_PANEL_COLUMNS,
+  CANDIDATE_PANEL_ROWS,
+  CANDIDATE_PANEL_SIDE_WIDTH
+} from '../PanelMetrics';
+import { SideIconKey, SideTextKey } from './SideKeys';
+
+// 候选栏：横向滑动选词 + iOS 样式的白底展开键（联想词不显示展开入口）
+@Component
+export struct CandidateBar {
+  @Prop candidates: string[] = [];
+  @Prop pageNo: number = 0;
+  @Prop candidateFontSize: number = 19;
+  @Prop candidatesFromEngine: boolean = true;
+  onCandidate: (index: number) => void = () => {
+  };
+  onLongPress: (index: number) => void = () => {
+  };
+  onExpand: () => void = () => {
+  };
+
+  build() {
+    Row() {
+      List() {
+        ForEach(this.candidates, (candidate: string, index: number) => {
+          ListItem() {
+            Text(candidate)
+              .fontSize(this.candidateFontSize)
+              .fontColor(KEY_COLOR)
+              .height('100%')
+              .padding({ left: 10, right: 10 })
+              .gesture(
+                GestureGroup(GestureMode.Exclusive,
+                  LongPressGesture({ repeat: false, duration: 400 })
+                    .onAction(() => this.onLongPress(index)),
+                  TapGesture()
+                    .onAction(() => this.onCandidate(index))
+                )
+              )
+          }
+        }, (candidate: string, index: number) => `${this.pageNo}-${index}-${candidate}`)
+      }
+      .listDirection(Axis.Horizontal)
+      .scrollBar(BarState.Off)
+      .alignListItem(ListItemAlign.Start)
+      .layoutWeight(1)
+
+      if (this.candidatesFromEngine) {
+        Row() {
+          Image($r('app.media.kb_arr_right'))
+            .width(20)
+            .height(20)
+            .objectFit(ImageFit.Contain)
+        }
+        .width(48)
+        .height('100%')
+        .justifyContent(FlexAlign.Center)
+        .backgroundColor(Color.White)
+        .shadow({ radius: 3, color: '#91A9B1C1', offsetX: 0, offsetY: 1 })
+        .onClick(() => this.onExpand())
+      }
+    }
+    .width('100%')
+    .height(42)
+    .padding({ left: 12, right: 0 })
+    .backgroundColor('#F5F5F5')
+  }
+}
+
+// 展开候选面板（对齐 iOS YYICandidateWordsExpandView）：
+// 左列候选拼音（九键）+ 中间整屏候选网格 + 右列 删除/重输/上翻/下翻/返回。
+// 滚动翻页与滚到底续取都在组件内处理，页面只负责打开/关闭和向引擎续取候选
+@Component
+export struct CandidateExpandPanel {
+  @Prop candidates: string[] = [];
+  @Prop pinyinList: string[] = [];
+  @Prop candidateFontSize: number = 19;
+  @Prop isLastPage: boolean = true;
+  // 编码变化时递增，网格回到顶部
+  @Prop @Watch('onResetToken') resetToken: number = 0;
+  onCandidate: (index: number) => void = () => {
+  };
+  onCandidateLongPress: (index: number) => void = () => {
+  };
+  onPinyin: (index: number) => void = () => {
+  };
+  // 向引擎再取一批候选
+  onLoadMore: () => void = () => {
+  };
+  onDeleteTouch: (event: TouchEvent) => void = () => {
+  };
+  onReset: () => void = () => {
+  };
+  onCollapse: () => void = () => {
+  };
+
+  private scroller: Scroller = new Scroller();
+  @State pressedIndex: number = -1;
+  @State gridWidth: number = 0;
+  @State gridHeight: number = 0;
+  @State contentHeight: number = 0;
+  // 续取候选后待执行的一屏滚动，等内容高度测量更新后再滚，避免滚动范围还是旧的
+  private pendingGrowScroll: boolean = false;
+  // 续取一批候选尚未排版完成，避免滚动事件连续触发重复续取
+  private loadingMore: boolean = false;
+
+  onResetToken(): void {
+    this.pendingGrowScroll = false;
+    this.loadingMore = false;
+    this.pressedIndex = -1;
+    this.scroller.scrollEdge(Edge.Top);
+  }
+
+  build() {
+    Row() {
+      if (this.pinyinList.length > 0) {
+        Column() {
+          List() {
+            ForEach(this.pinyinList, (item: string, index: number) => {
+              ListItem() {
+                Text(item)
+                  .fontSize(15)
+                  .fontColor(KEY_COLOR)
+                  .width('100%')
+                  .height(36)
+                  .textAlign(TextAlign.Center)
+                  .onClick(() => this.onPinyin(index))
+              }
+            }, (item: string, index: number) => `expand-pinyin-${index}-${item}`)
+          }
+          .layoutWeight(1)
+          .width('100%')
+          .scrollBar(BarState.Off)
+          .divider({ strokeWidth: 0.5, color: '#AEB3BA' })
+        }
+        .width(CANDIDATE_PANEL_SIDE_WIDTH)
+        .height('100%')
+        .backgroundColor(FUNCTION_BG)
+      }
+
+      Scroll(this.scroller) {
+        Column() {
+          ForEach(this.candidateRows(), (row: CandidateCell[], rowIndex: number) => {
+            Row() {
+              ForEach(row, (cell: CandidateCell, colIndex: number) => {
+                Text(this.candidates[cell.index])
+                  .fontSize(this.candidateFontSize)
+                  .fontColor(KEY_COLOR)
+                  .maxLines(1)
+                  .textOverflow({ overflow: TextOverflow.Ellipsis })
+                  // iOS 一行内的格子等宽平分（span 只决定一行能放几个），长词也能完整展示
+                  .layoutWeight(1)
+                  .height(this.rowHeight())
+                  .textAlign(TextAlign.Center)
+                  .backgroundColor(this.pressedIndex === cell.index ? KEY_PRESSED : KEY_BG)
+                  .border({
+                    width: { right: colIndex === row.length - 1 ? 0 : 0.5, bottom: 0.5 },
+                    color: '#DBE2EC'
+                  })
+                  .onTouch((event: TouchEvent) => this.trackPress(cell.index, event))
+                  .gesture(
+                    GestureGroup(GestureMode.Exclusive,
+                      LongPressGesture({ repeat: false, duration: 400 })
+                        .onAction(() => {
+                          this.pressedIndex = -1;
+                          this.onCandidateLongPress(cell.index);
+                        }),
+                      TapGesture()
+                        .onAction(() => {
+                          this.pressedIndex = -1;
+                          this.onCandidate(cell.index);
+                        })
+                    )
+                  )
+              }, (cell: CandidateCell) => `expand-cell-${cell.index}-${this.candidates[cell.index]}`)
+            }
+            .width('100%')
+            .height(this.rowHeight())
+          }, (row: CandidateCell[], rowIndex: number) => `expand-row-${rowIndex}-${row.length}-${row[0].index}`)
+        }
+        .width('100%')
+        .onAreaChange((oldArea: Area, newArea: Area) => {
+          const height: number = Number(newArea.height);
+          const grown: boolean = height > Number(oldArea.height) + 0.5;
+          if (height > 0 && height !== this.contentHeight) {
+            this.contentHeight = height;
+          }
+          // 续取的一批已经排好版，这时滚动范围才是新的
+          if (grown) {
+            this.loadingMore = false;
+            if (this.pendingGrowScroll) {
+              setTimeout(() => {
+                this.flushPendingGrowScroll();
+              }, 0);
+            }
+          }
+        })
+      }
+      .layoutWeight(1)
+      .height('100%')
+      .scrollBar(BarState.Off)
+      .align(Alignment.TopStart)
+      .backgroundColor(KEY_BG)
+      .onDidScroll((xOffset: number, yOffset: number) => {
+        // 回调参数是每帧滚动增量，绝对位置要以 Scroller 为准；滑到接近底部自动续取
+        this.maybeLoadMore();
+      })
+      .onScrollStop(() => {
+        this.maybeLoadMore();
+      })
+      .onAreaChange((oldArea: Area, newArea: Area) => {
+        const width: number = Number(newArea.width);
+        const height: number = Number(newArea.height);
+        if (width > 0 && width !== this.gridWidth) {
+          this.gridWidth = width;
+        }
+        if (height > 0 && height !== this.gridHeight) {
+          this.gridHeight = height;
+        }
+      })
+
+      Column({ space: 4 }) {
+        SideIconKey({
+          icon: $r('app.media.kb_del'),
+          deleteMode: true,
+          onTouchKey: (event: TouchEvent) => this.onDeleteTouch(event)
+        })
+        SideTextKey({ label: '重输', onTap: () => this.onReset() })
+        // 上翻/下翻始终可点：到顶/到底时点击只是滚不动（对齐 iOS 的 MAX/MIN 夹取）
+        SideIconKey({ icon: $r('app.media.kb_arr_up'), onTap: () => this.pageUp() })
+        SideIconKey({ icon: $r('app.media.kb_arr_down'), onTap: () => this.pageDown() })
+        SideTextKey({ label: '返回', color: ACCENT_COLOR, onTap: () => this.onCollapse() })
+      }
+      .width(CANDIDATE_PANEL_SIDE_WIDTH)
+      .height('100%')
+    }
+    .layoutWeight(1)
+    .width('100%')
+    .padding({ top: 4, bottom: 4 })
+    .backgroundColor(PANEL_BG)
+  }
+
+  private pageUp(): void {
+    this.scroller.scrollBy(0, -this.viewportHeight());
+  }
+
+  // 还有内容就滚一屏；已到底且引擎还有候选就续取一批，排版完再滚一屏
+  private pageDown(): void {
+    const remaining: number = this.loadedHeight() - this.viewportHeight() - this.offsetY();
+    if (remaining > 0.5) {
+      this.scroller.scrollBy(0, this.viewportHeight());
+      return;
+    }
+    if (!this.isLastPage) {
+      this.loadMore();
+      this.pendingGrowScroll = true;
+      setTimeout(() => {
+        this.flushPendingGrowScroll();
+      }, 50);
+    }
+  }
+
+  private loadMore(): void {
+    if (this.isLastPage || this.loadingMore) {
+      return;
+    }
+    this.loadingMore = true;
+    this.onLoadMore();
+    // 排版完成后会在内容高度变化时解除，这里只是兜底
+    setTimeout(() => {
+      this.loadingMore = false;
+    }, 300);
+  }
+
+  // 滑到离底部不到一行时自动续取，候选才能一路滑下去（iOS 在 scrollViewDidScroll 里 loadMore）
+  private maybeLoadMore(): void {
+    if (this.isLastPage || this.loadingMore) {
+      return;
+    }
+    const bottom: number = this.offsetY() + this.viewportHeight();
+    if (bottom < this.loadedHeight() - this.rowHeight()) {
+      return;
+    }
+    this.loadMore();
+  }
+
+  private flushPendingGrowScroll(): void {
+    if (!this.pendingGrowScroll) {
+      return;
+    }
+    this.pendingGrowScroll = false;
+    this.scroller.scrollBy(0, this.viewportHeight());
+  }
+
+  private viewportHeight(): number {
+    return this.gridHeight > 0 ? this.gridHeight : CANDIDATE_PANEL_ROWS * 46;
+  }
+
+  private loadedHeight(): number {
+    if (this.contentHeight > 0) {
+      return this.contentHeight;
+    }
+    return this.candidateRows().length * this.rowHeight();
+  }
+
+  private offsetY(): number {
+    const offset = this.scroller.currentOffset();
+    return offset === undefined ? 0 : offset.yOffset;
+  }
+
+  private trackPress(index: number, event: TouchEvent): void {
+    if (event.type === TouchType.Down) {
+      this.pressedIndex = index;
+    } else if (event.type === TouchType.Up || event.type === TouchType.Cancel) {
+      if (this.pressedIndex === index) {
+        this.pressedIndex = -1;
+      }
+    }
+  }
+
+  // 网格排布对齐 iOS YYICandidateCollectionViewLayout：按 4 列基准宽给每格定列跨度，装满 4 列换行
+  private candidateRows(): CandidateCell[][] {
+    // iOS 的 itemWidth 已扣掉 3 条 0.5 的分隔线
+    const columnWidth: number = (this.candidateGridWidth() - 1.5) / CANDIDATE_PANEL_COLUMNS;
+    const rows: CandidateCell[][] = [];
+    let row: CandidateCell[] = [];
+    let used: number = 0;
+    for (let index = 0; index < this.candidates.length; index++) {
+      const cell: CandidateCell = { index: index, span: this.candidateSpan(this.candidates[index], columnWidth) };
+      if (used + cell.span > CANDIDATE_PANEL_COLUMNS) {
+        rows.push(row);
+        row = [];
+        used = 0;
+      }
+      row.push(cell);
+      used += cell.span;
+    }
+    if (row.length > 0) {
+      rows.push(row);
+    }
+    return rows;
+  }
+
+  // 不超过 1 列宽占 1 列，不超过 2 列宽占 2 列，更长的独占一行（与 iOS 的三档一致）
+  private candidateSpan(text: string, columnWidth: number): number {
+    const width: number = this.candidateCellWidth(text);
+    if (width <= columnWidth) {
+      return 1;
+    }
+    return width <= columnWidth * 2 ? 2 : CANDIDATE_PANEL_COLUMNS;
+  }
+
+  // 格宽按文字宽度估算。iOS 量完 boundingRect 加 26，那是给文字左右留的内边距；
+  // 这里文字在整格里居中，留 16 就够，两个常用字也能在 360vp 屏上排满 4 列
+  private candidateCellWidth(text: string): number {
+    let units: number = 0;
+    for (let i = 0; i < text.length; i++) {
+      units += text.charCodeAt(i) > 0xFF ? 1 : 0.55;
+    }
+    return Math.round(units * this.candidateFontSize + 16);
+  }
+
+  private candidateGridWidth(): number {
+    if (this.gridWidth > 0) {
+      return this.gridWidth;
+    }
+    // 首帧还没有测量值：桌面宽 360 扣掉左列（有拼音时）与右侧按键列
+    const leftWidth: number = this.pinyinList.length > 0 ? CANDIDATE_PANEL_SIDE_WIDTH : 0;
+    return 360 - leftWidth - CANDIDATE_PANEL_SIDE_WIDTH;
+  }
+
+  // 行高按可见行数均分面板高度，与 iOS 的 bounds.height / kRowCount 相同
+  private rowHeight(): number {
+    if (this.gridHeight <= 0) {
+      return 46;
+    }
+    return Math.floor(this.gridHeight / CANDIDATE_PANEL_ROWS * 100) / 100;
+  }
+}

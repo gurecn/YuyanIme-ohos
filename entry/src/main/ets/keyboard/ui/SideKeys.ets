@@ -1,0 +1,66 @@
+import { KEY_COLOR, SIDE_KEY_BG } from '../KeyboardTheme';
+
+// 展开候选/符号/数字面板右侧竖列共用的图标键，高度由父列均分
+// 注意属性名避开 background/onClick/onTouch/enabled 等 CustomComponent 内置属性
+@Component
+export struct SideIconKey {
+  icon: Resource = $r('app.media.kb_del');
+  bgColor: string = SIDE_KEY_BG;
+  @Prop keyEnabled: boolean = true;
+  // 删除键不走点击，触摸交给长按连删
+  deleteMode: boolean = false;
+  onTap: () => void = () => {
+  };
+  onTouchKey: (event: TouchEvent) => void = () => {
+  };
+
+  build() {
+    Row() {
+      Image(this.icon)
+        .width(26)
+        .height(19)
+        .objectFit(ImageFit.Contain)
+    }
+    .layoutWeight(1)
+    .width('100%')
+    .justifyContent(FlexAlign.Center)
+    .alignItems(VerticalAlign.Center)
+    .borderRadius(6)
+    .backgroundColor(this.bgColor)
+    .opacity(this.keyEnabled ? 1 : 0.4)
+    .enabled(this.keyEnabled)
+    .onClick(() => {
+      if (!this.deleteMode) {
+        this.onTap();
+      }
+    })
+    .onTouch((event: TouchEvent) => {
+      if (this.deleteMode) {
+        this.onTouchKey(event);
+      }
+    })
+  }
+}
+
+// 侧栏文字键：按下高亮由组件自身处理，避免各面板重复维护按下态
+@Component
+export struct SideTextKey {
+  label: string = '';
+  bgColor: string = SIDE_KEY_BG;
+  color: string = KEY_COLOR;
+  onTap: () => void = () => {
+  };
+
+  build() {
+    Text(this.label)
+      .fontSize(this.label.length > 1 ? 14 : 20)
+      .fontColor(this.color)
+      .layoutWeight(1)
+      .width('100%')
+      .textAlign(TextAlign.Center)
+      .borderRadius(6)
+      .backgroundColor(this.bgColor)
+      .stateStyles({ pressed: { .backgroundColor('#DFE4EA') } })
+      .onClick(() => this.onTap())
+  }
+}
