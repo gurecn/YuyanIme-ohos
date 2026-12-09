@@ -108,7 +108,11 @@ ohpm install
 
 ## 鸣谢
 
+感谢以下优秀的开源社区贡献：
+
 - [RIME](http://rime.im)
+- [雾凇拼音](https://github.com/iDvel/rime-ice)
+- [白霜拼音](https://github.com/gaboolic/rime-frost)
 
 ## 反馈与联系
 

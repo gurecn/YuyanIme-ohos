@@ -5,14 +5,23 @@ import yuyanrime, { RimeContextInfo } from 'libyuyanrime.so';
 
 const DOMAIN: number = 0x3200;
 const TAG: string = 'YYIRime';
-const DATA_VERSION: string = 'data-v0';
+const DATA_VERSION: string = 'data-v1';
 
 const RAW_DATA_FILES: string[] = [
   'build/pinyin.prism.bin',
   'build/pinyin.table.bin',
   'build/t9_pinyin.prism.bin',
+  'build/double_pinyin_abc.prism.bin',
+  'build/double_pinyin_flypy.prism.bin',
+  'build/double_pinyin_ls17.prism.bin',
+  'build/double_pinyin_mspy.prism.bin',
+  'build/double_pinyin_natural.prism.bin',
+  'build/double_pinyin_sogou.prism.bin',
+  'build/double_pinyin_ziguang.prism.bin',
   'build/english.prism.bin',
   'build/english.table.bin',
+  'build/stroke.prism.bin',
+  'build/stroke.table.bin',
 ];
 
 // librime 的 simplifier 只在 <shared_data_dir>/opencc/ 下找 s2t.json 与 emoji.json，
