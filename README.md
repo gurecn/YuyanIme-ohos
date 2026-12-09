@@ -11,7 +11,7 @@
 
 | 平台 | 包名 | 形态 | 仓库 |
 |---|---|---|---|
-| Android | `com.yuyan.pinyin` | 输入法服务 | [gurecn/YuyanIme](https://github.com/gurecn/YuyanIme) |
+| Android | `com.yuyan.pinyin` | 输入法服务 | [gurecn/YuyanIme-android](https://github.com/gurecn/YuyanIme-android) |
 | iOS | `com.yuyan.pinyin` | 主 App + 自定义键盘扩展 | [gurecn/YuyanIme-iOS](https://github.com/gurecn/YuyanIme-iOS) |
 | HarmonyOS | `com.yuyan.pinyin.hm` | `EntryAbility` + `inputMethod` 扩展 | [gurecn/YuyanIme-ohos](https://github.com/gurecn/YuyanIme-ohos)（本仓库） |
 
@@ -100,7 +100,7 @@ ohpm install
 
 ## 许可证与授权声明
 
-本仓库源码依据 [BSD-3-Clause License](./LICENSE) **永久免费开源**，可自由使用、研究、修改、再分发（含闭源商业项目，无需公开你的源码），采用**双授权模式**；完整条款见 [Android 仓库 README 的同名章节](https://github.com/gurecn/YuyanIme#许可证与授权声明)。要点：
+本仓库源码依据 [BSD-3-Clause License](./LICENSE) **永久免费开源**，可自由使用、研究、修改、再分发（含闭源商业项目，无需公开你的源码），采用**双授权模式**；完整条款见 [Android 仓库 README 的同名章节](https://github.com/gurecn/YuyanIme-android#许可证与授权声明)。要点：
 
 - `entry/libs/*/libyuyanrime.so` 是**预编译闭源产物，不适用 BSD-3-Clause**，且带运行时授权校验——**擅自更换 Bundle Name 会导致输入功能无法初始化**。
 - 需要用于自己的应用（更换包名、商用分发），请通过下面的联系方式获取商业授权版本。

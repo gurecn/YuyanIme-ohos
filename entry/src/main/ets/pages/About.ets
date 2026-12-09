@@ -6,7 +6,7 @@ import { Settings } from '../core/Settings';
 
 const DOMAIN: number = 0x3200;
 const TAG: string = 'YYIRime';
-const REPO_URL: string = 'https://github.com/gurecn/YuyanIme';
+const REPO_URL: string = 'https://github.com/gurecn/YuyanIme-android';
 const PAGE_BG: string = '#F5F5F5';
 const CARD_BG: string = '#FFFFFF';
 const TITLE_COLOR: string = '#131415';
