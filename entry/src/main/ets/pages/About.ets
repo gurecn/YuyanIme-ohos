@@ -6,7 +6,7 @@ import { Settings } from '../core/Settings';
 
 const DOMAIN: number = 0x3200;
 const TAG: string = 'YYIRime';
-const REPO_URL: string = 'https://github.com/gurecn/YuyanIme-android';
+const REPO_URL: string = 'https://github.com/gurecn/YuyanIme-ohos';
 const PAGE_BG: string = '#F5F5F5';
 const CARD_BG: string = '#FFFFFF';
 const TITLE_COLOR: string = '#131415';
@@ -20,8 +20,6 @@ const DIVIDER_COLOR: string = '#E5E5E5';
 @Component
 struct About {
   @State versionName: string = '1.0.0';
-  @State versionCode: string = '0';
-  @State bundleName: string = 'com.yuyan.pinyin.hm';
 
   aboutToAppear(): void {
     Settings.init(this.getUIContext().getHostContext() as common.Context);
@@ -33,8 +31,6 @@ struct About {
       const info: bundleManager.BundleInfo =
         bundleManager.getBundleInfoForSelfSync(bundleManager.BundleFlag.GET_BUNDLE_INFO_DEFAULT);
       this.versionName = info.versionName;
-      this.versionCode = `${info.versionCode}`;
-      this.bundleName = info.name;
     } catch (error) {
       hilog.error(DOMAIN, TAG, 'read bundle info failed: %{public}s', `${error}`);
     }
@@ -80,10 +76,6 @@ struct About {
           this.sectionTitle('版本信息')
           Column() {
             this.infoRow('版本号', this.versionName)
-            this.rowDivider()
-            this.infoRow('构建号', this.versionCode)
-            this.rowDivider()
-            this.infoRow('应用包名', this.bundleName)
           }
           .width('100%')
           .backgroundColor(CARD_BG)
