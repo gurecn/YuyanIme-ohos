@@ -1,6 +1,5 @@
 import { CandidateCell, KeyboardCommand } from '../KeyboardTypes';
 import {
-  ACCENT_COLOR,
   FUNCTION_BG,
   KEY_BG,
   KEY_COLOR,
@@ -232,7 +231,7 @@ export struct CandidateExpandPanel {
       // 右侧功能列对齐 iOS：方形无缝键，0.5 间隔露出分隔底色
       // 返回放第一格，与候选栏右上角的展开入口同位置（哪里进哪里出），也避免误触删除
       Column({ space: 0.5 }) {
-        SideTextKey({ label: '返回', color: ACCENT_COLOR, flush: true, onTap: () => this.onCollapse() })
+        SideTextKey({ label: '返回', flush: true, onTap: () => this.onCollapse() })
         SideIconKey({
           icon: $r('app.media.kb_del'),
           deleteMode: true,
