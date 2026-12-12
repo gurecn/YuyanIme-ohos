@@ -538,6 +538,10 @@ struct Keyboard {
       this.loadShortcuts();
       this.panelMode = PanelMode.SHORTCUTS;
     } else if (command === KeyboardCommand.CLIPBOARD) {
+      if (!Settings.isPrivacyAgreed()) {
+        this.showTip('请先在应用内阅读并同意隐私政策');
+        return;
+      }
       if (this.incognito) {
         this.showTip('无痕模式下已禁用剪贴板');
         return;

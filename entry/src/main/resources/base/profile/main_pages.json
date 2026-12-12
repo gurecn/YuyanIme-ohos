@@ -1,5 +1,6 @@
 {
   "src": [
+    "pages/PrivacyConsent",
     "pages/Index",
     "pages/Keyboard",
     "pages/InputSettings",

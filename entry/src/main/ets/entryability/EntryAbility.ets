@@ -2,6 +2,7 @@ import { AbilityConstant, UIAbility, Want } from '@kit.AbilityKit';
 import { BusinessError } from '@kit.BasicServicesKit';
 import { hilog } from '@kit.PerformanceAnalysisKit';
 import { window } from '@kit.ArkUI';
+import { Settings } from '../core/Settings';
 
 const DOMAIN: number = 0x3200;
 const TAG: string = 'YYIRime';
@@ -18,9 +19,13 @@ export default class EntryAbility extends UIAbility {
   }
 
   onWindowStageCreate(windowStage: window.WindowStage): void {
-    windowStage.loadContent('pages/Index', (error: BusinessError) => {
+    Settings.init(this.context);
+    // 未表态前只加载同意页；「暂不同意」也可进入应用（受限模式，剪贴板保持关闭），不再重复拦截
+    const chosen: boolean = Settings.isPrivacyAgreed() || Settings.isPrivacyDeclined();
+    const entryPage: string = chosen ? 'pages/Index' : 'pages/PrivacyConsent';
+    windowStage.loadContent(entryPage, (error: BusinessError) => {
       if (error.code !== 0) {
-        hilog.error(DOMAIN, TAG, 'load index failed: %{public}s', error.message);
+        hilog.error(DOMAIN, TAG, 'load %{public}s failed: %{public}s', entryPage, error.message);
       }
     });
   }

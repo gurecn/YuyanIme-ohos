@@ -24,6 +24,7 @@ struct ClipboardSettings {
   @State listening: boolean = false;
   @State limit: number = Settings.DEFAULT_CLIPBOARD_LIMIT;
   @State incognito: boolean = false;
+  @State consented: boolean = false;
 
   aboutToAppear(): void {
     const context: common.Context = this.getUIContext().getHostContext() as common.Context;
@@ -41,7 +42,8 @@ struct ClipboardSettings {
   }
 
   private syncListening(): void {
-    if (!Settings.getClipboardCollect()) {
+    this.consented = Settings.isPrivacyAgreed();
+    if (!this.consented || !Settings.getClipboardCollect()) {
       this.listening = false;
       return;
     }
@@ -64,8 +66,19 @@ struct ClipboardSettings {
     }
   }
 
+  private forceListeningOff(): void {
+    this.listening = true;
+    this.listening = false;
+  }
+
   private onListening(isOn: boolean): void {
+    if (!this.consented) {
+      this.forceListeningOff();
+      this.showToast('请先在「设置 → 隐私政策」中同意隐私政策');
+      return;
+    }
     if (this.incognito) {
+      this.forceListeningOff();
       this.showToast('无痕模式下已禁用剪贴板');
       return;
     }
@@ -80,15 +93,21 @@ struct ClipboardSettings {
       return;
     }
     this.requestPasteboardPermission().then((granted: boolean) => {
-      this.listening = granted;
       Settings.setClipboardCollect(granted);
-      if (!granted) {
+      if (granted) {
+        this.listening = true;
+      } else {
+        this.forceListeningOff();
         this.showToast('未获得剪贴板权限，已保持关闭');
       }
     });
   }
 
   private requestPasteboardPermission(): Promise<boolean> {
+    // 权限申请必须发生在用户同意隐私政策之后
+    if (!Settings.isPrivacyAgreed()) {
+      return Promise.resolve(false);
+    }
     const context: common.UIAbilityContext = this.getUIContext().getHostContext() as common.UIAbilityContext;
     return abilityAccessCtrl.createAtManager()
       .requestPermissionsFromUser(context, [PERMISSION_PASTEBOARD])
@@ -143,7 +162,7 @@ struct ClipboardSettings {
                 Text('记录剪贴板历史')
                   .fontSize(16)
                   .fontColor(this.incognito ? DISABLED_COLOR : TITLE_COLOR)
-                Text('开启时申请读取权限，自动收录复制过的文字')
+                Text(this.consented ? '开启时申请读取权限，自动收录复制过的文字' : '同意隐私政策后才能开启')
                   .fontSize(12)
                   .fontColor(SECTION_COLOR)
               }
@@ -152,12 +171,18 @@ struct ClipboardSettings {
 
               Toggle({ type: ToggleType.Switch, isOn: this.listening })
                 .selectedColor(SWITCH_COLOR)
-                .enabled(!this.incognito)
+                .enabled(!this.incognito && this.consented)
+                .hitTestBehavior(this.consented ? HitTestMode.Default : HitTestMode.None)
                 .onChange((isOn: boolean) => this.onListening(isOn))
             }
             .width('100%')
             .height(64)
             .padding({ left: 16, right: 16 })
+            .onClick(() => {
+              if (!this.consented) {
+                this.showToast('请先在「设置 → 隐私政策」中同意隐私政策');
+              }
+            })
 
             this.rowDivider()
 

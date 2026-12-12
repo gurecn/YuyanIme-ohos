@@ -13,6 +13,8 @@ const KEY_KEY_BUBBLE: string = 'key_bubble';
 const KEY_CANDIDATE_FONT_SIZE: string = 'candidate_font_size';
 const KEY_CLIPBOARD_COLLECT: string = 'clipboard_collect';
 const KEY_CLIPBOARD_LIMIT: string = 'clipboard_limit';
+const KEY_PRIVACY_AGREED: string = 'privacy_agreed';
+const KEY_PRIVACY_DECLINED: string = 'privacy_declined';
 
 // 应用与输入法扩展的沙箱互相隔离：扩展进程的 filesDir 挂在 +extension-* 目录下，
 // 两边各写各的文件。设置文件额外存放在 distributedfiles（bundle 级目录，两个进程挂载到
@@ -274,6 +276,24 @@ export class Settings {
 
   static setClipboardCollect(enabled: boolean): void {
     Settings.setValue(KEY_CLIPBOARD_COLLECT, enabled ? '1' : '0');
+  }
+
+  // 隐私政策同意状态存共享目录：应用与输入法扩展都要在读剪贴板前检查
+  static isPrivacyAgreed(): boolean {
+    return Settings.getFlag(KEY_PRIVACY_AGREED);
+  }
+
+  static setPrivacyAgreed(agreed: boolean): void {
+    Settings.setValue(KEY_PRIVACY_AGREED, agreed ? '1' : '0');
+  }
+
+  // 「暂不同意」是有效选择：允许进入应用与使用输入法，但共享目录仍按未同意处理，剪贴板门禁全部关闭
+  static isPrivacyDeclined(): boolean {
+    return Settings.getFlag(KEY_PRIVACY_DECLINED);
+  }
+
+  static setPrivacyDeclined(declined: boolean): void {
+    Settings.setValue(KEY_PRIVACY_DECLINED, declined ? '1' : '0');
   }
 
   static getClipboardLimit(): number {

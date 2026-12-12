@@ -18,7 +18,16 @@ const DIVIDER_COLOR: string = '#E5E5E5';
 @Component
 struct Index {
   aboutToAppear(): void {
-    Settings.init(this.getUIContext().getHostContext() as common.Context);
+    const context: common.Context = this.getUIContext().getHostContext() as common.Context;
+    Settings.init(context);
+    // 只有从未表态才回同意页；「暂不同意」是有效选择，允许停留在受限模式
+    if (!Settings.isPrivacyAgreed() && !Settings.isPrivacyDeclined()) {
+      this.getUIContext().getRouter().replaceUrl({ url: 'pages/PrivacyConsent' })
+        .catch((error: BusinessError) => {
+          hilog.error(DOMAIN, TAG, 'redirect privacy consent failed: %{public}s', error.message);
+        });
+      return;
+    }
   }
 
   private open(url: string): void {
@@ -46,6 +55,9 @@ struct Index {
 
             Column() {
               this.settingRow('其他', () => this.open('pages/OtherSettings'))
+              this.rowDivider()
+              // 暂不同意时再次进入同意页，保留随时同意的入口
+              this.settingRow('隐私政策', () => this.open(Settings.isPrivacyAgreed() ? 'pages/Privacy' : 'pages/PrivacyConsent'))
               this.rowDivider()
               this.settingRow('关于', () => this.open('pages/About'))
             }
