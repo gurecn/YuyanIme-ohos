@@ -2,8 +2,8 @@
   "app": {
     "bundleName": "com.yuyan.pinyin.hm",
     "vendor": "yuyan",
-    "versionCode": 20261201,
-    "versionName": "2026.12.1",
+    "versionCode": 20261202,
+    "versionName": "2026.12.2",
     "icon": "$media:app_icon",
     "label": "$string:app_name"
   }
