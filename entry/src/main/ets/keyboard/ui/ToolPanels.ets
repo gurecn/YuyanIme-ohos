@@ -2,7 +2,7 @@ import { Settings } from '../../core/Settings';
 import { ShortcutItem, Shortcuts } from '../../core/Shortcuts';
 import { ClipboardItem } from '../../core/Clipboard';
 import { KeyboardCommand } from '../KeyboardTypes';
-import { ACCENT_COLOR, KEY_BG, KEY_COLOR, SUB_COLOR } from '../KeyboardTheme';
+import { ACCENT_COLOR, KEY_COLOR, SUB_COLOR } from '../KeyboardTheme';
 
 // 键盘内设置入口，为图标网格；顶部对齐、无标题行，左上角语燕图标为选中态
 @Component
@@ -56,51 +56,63 @@ export struct SettingsPanel {
 }
 
 // 键盘选择：面板内不带标题行，返回与标题由 Keyboard 的面板头部承担
+interface LayoutOption {
+  layout: number;
+  label: string;
+  icon: Resource;
+}
+
 @Component
 export struct LayoutsPanel {
   @Prop currentLayout: number = Settings.LAYOUT_QWERTY;
   onChooseLayout: (layout: number) => void = () => {
   };
 
+  private options(): LayoutOption[] {
+    return [
+      { layout: Settings.LAYOUT_T9, label: '拼音九键', icon: $r('app.media.selece_input_mode_py9') },
+      { layout: Settings.LAYOUT_QWERTY, label: '拼音全键', icon: $r('app.media.selece_input_mode_py26') },
+      {
+        layout: Settings.LAYOUT_DOUBLE,
+        label: Settings.doublePinyinDisplayName(Settings.getDoublePinyinSchema()),
+        icon: $r('app.media.selece_input_mode_dpy26')
+      },
+      { layout: Settings.LAYOUT_LX17, label: '乱序17', icon: $r('app.media.selece_input_mode_lx17') },
+      { layout: Settings.LAYOUT_STROKE, label: '笔画', icon: $r('app.media.selece_input_mode_stroke') }
+    ];
+  }
+
   build() {
-    Row({ space: 20 }) {
-      this.layoutOption(Settings.LAYOUT_T9, '拼音九键')
-      this.layoutOption(Settings.LAYOUT_QWERTY, '拼音全键')
+    Flex({ wrap: FlexWrap.Wrap, alignItems: ItemAlign.Start }) {
+      ForEach(this.options(), (option: LayoutOption) => {
+        this.layoutOption(option)
+      }, (option: LayoutOption) => `${option.layout}-${option.label}`)
     }
     .layoutWeight(1)
     .width('100%')
-    .padding({ left: 20, top: 20 })
-    .alignItems(VerticalAlign.Top)
+    .padding({ left: 12, top: 16 })
     .backgroundColor('#F5F5F5')
   }
 
   @Builder
-  layoutOption(layout: number, label: string) {
+  layoutOption(option: LayoutOption) {
     Column() {
-      this.layoutPreview(layout)
+      // 与 Android 的键盘选择共用 selece_input_mode_* 图标：40dp 画布需原尺寸渲染
+      Image(option.icon)
+        .width(48)
+        .height(48)
+        .objectFit(ImageFit.Contain)
+        .fillColor(this.currentLayout === option.layout ? ACCENT_COLOR : '#5D5D5D')
 
-      Text(label)
+      Text(option.label)
         .fontSize(12)
         .fontColor(KEY_COLOR)
         .margin({ top: 6 })
+        .maxLines(1)
     }
-    .width(104)
-    .padding({ top: 8, bottom: 8 })
-    .borderRadius(10)
-    .backgroundColor(this.currentLayout === layout ? '#E5EFFF' : KEY_BG)
-    .border({ width: 1.5, color: this.currentLayout === layout ? '#3478F6' : '#00000000' })
-    .onClick(() => this.onChooseLayout(layout))
-  }
-
-  // 与 Android 的键盘选择共用 selece_input_mode_* 图标：40dp 画布需原尺寸渲染
-  @Builder
-  layoutPreview(layout: number) {
-    Image(layout === Settings.LAYOUT_T9 ? $r('app.media.selece_input_mode_py9')
-      : $r('app.media.selece_input_mode_py26'))
-      .width(48)
-      .height(48)
-      .objectFit(ImageFit.Contain)
-      .fillColor(this.currentLayout === layout ? ACCENT_COLOR : '#5D5D5D')
+    .width('25%')
+    .padding(8)
+    .onClick(() => this.onChooseLayout(option.layout))
   }
 }
 

@@ -2,6 +2,8 @@ import { common } from '@kit.AbilityKit';
 import { fileIo as fs } from '@kit.CoreFileKit';
 
 const KEY_LAYOUT: string = 'layout';
+const KEY_DOUBLE_SCHEMA: string = 'double_schema';
+const KEY_DOUBLE_MNEMONIC: string = 'double_mnemonic';
 const KEY_TRADITIONAL: string = 'traditional';
 const KEY_CHINESE_THINK: string = 'chinese_think';
 const KEY_SPACE_THINK: string = 'space_think';
@@ -22,9 +24,15 @@ const KEY_PRIVACY_DECLINED: string = 'privacy_declined';
 export class Settings {
   static readonly LAYOUT_QWERTY: number = 0;
   static readonly LAYOUT_T9: number = 1;
+  static readonly LAYOUT_DOUBLE: number = 2;
+  static readonly LAYOUT_LX17: number = 3;
+  static readonly LAYOUT_STROKE: number = 4;
   static readonly DEFAULT_PAGE_SIZE: number = 9;
   static readonly SUBTYPE_QWERTY: string = 'yuyan_qwerty';
   static readonly SUBTYPE_T9: string = 'yuyan_t9';
+  // 双拼方案 id 与 iOS / Android 同名，rime 方案即 double_pinyin_<id>
+  static readonly DOUBLE_SCHEMAS: string[] = ['flypy', 'natural', 'abc', 'mspy', 'sogou', 'ziguang'];
+  static readonly DEFAULT_DOUBLE_SCHEMA: string = 'flypy';
   // 候选词字号与 iOS 一致：小/偏小/标准/偏大/大 对应 17~21
   static readonly CANDIDATE_FONT_SIZES: number[] = [17, 18, 19, 20, 21];
   static readonly DEFAULT_CANDIDATE_FONT_SIZE: number = 19;
@@ -200,27 +208,77 @@ export class Settings {
     return raw === undefined ? fallback : raw === '1';
   }
 
+  // 系统子类型只有全键 / 九键两档：双拼走全键面，乱序17 与笔画走九键面
+  static isGridFamily(layout: number): boolean {
+    return layout === Settings.LAYOUT_T9 || layout === Settings.LAYOUT_LX17
+      || layout === Settings.LAYOUT_STROKE;
+  }
+
+  // 系统切子类型时保留同族的细分布局：从语燕九键切回语燕全键不该把双拼抹成全拼
   static layoutOfSubtype(code: string): number {
-    if (code === Settings.SUBTYPE_T9) {
-      return Settings.LAYOUT_T9;
+    if (code !== Settings.SUBTYPE_T9 && code !== Settings.SUBTYPE_QWERTY) {
+      return -1;
     }
-    if (code === Settings.SUBTYPE_QWERTY) {
-      return Settings.LAYOUT_QWERTY;
+    const wantGrid: boolean = code === Settings.SUBTYPE_T9;
+    const current: number = Settings.getLayout();
+    if (Settings.isGridFamily(current) === wantGrid) {
+      return current;
     }
-    return -1;
+    return wantGrid ? Settings.LAYOUT_T9 : Settings.LAYOUT_QWERTY;
   }
 
   static subtypeOfLayout(layout: number): string {
-    return layout === Settings.LAYOUT_T9 ? Settings.SUBTYPE_T9 : Settings.SUBTYPE_QWERTY;
+    return Settings.isGridFamily(layout) ? Settings.SUBTYPE_T9 : Settings.SUBTYPE_QWERTY;
   }
 
-  // 默认使用九键布局，与 iOS 保持一致
   static getLayout(): number {
     return Settings.getNumber(KEY_LAYOUT, Settings.LAYOUT_T9);
   }
 
   static setLayout(layout: number): void {
     Settings.setValue(KEY_LAYOUT, `${layout}`);
+  }
+
+  // 双拼方案：未知值（历史版本或手改文件）回落到小鹤
+  static getDoublePinyinSchema(): string {
+    const raw: string | undefined = Settings.values.get(KEY_DOUBLE_SCHEMA);
+    return raw !== undefined && Settings.DOUBLE_SCHEMAS.indexOf(raw) >= 0 ? raw : Settings.DEFAULT_DOUBLE_SCHEMA;
+  }
+
+  static setDoublePinyinSchema(schema: string): void {
+    Settings.setValue(KEY_DOUBLE_SCHEMA, schema);
+  }
+
+  static doublePinyinSchemaId(schema: string): string {
+    return `double_pinyin_${schema}`;
+  }
+
+  static doublePinyinDisplayName(schema: string): string {
+    if (schema === 'natural') {
+      return '自然码';
+    }
+    if (schema === 'abc') {
+      return '智能ABC';
+    }
+    if (schema === 'mspy') {
+      return '微软双拼';
+    }
+    if (schema === 'sogou') {
+      return '搜狗双拼';
+    }
+    if (schema === 'ziguang') {
+      return '紫光双拼';
+    }
+    return '小鹤双拼';
+  }
+
+  // 双拼键面的韵母提示，默认开启
+  static getDoublePinyinMnemonic(): boolean {
+    return Settings.getFlagOr(KEY_DOUBLE_MNEMONIC, true);
+  }
+
+  static setDoublePinyinMnemonic(enabled: boolean): void {
+    Settings.setValue(KEY_DOUBLE_MNEMONIC, enabled ? '1' : '0');
   }
 
   // 候选词数量固定为 9，不再作为可调设置暴露
@@ -236,7 +294,7 @@ export class Settings {
     Settings.setValue(KEY_TRADITIONAL, traditional ? '1' : '0');
   }
 
-  // 输入设置：默认值与 iOS 保持一致（联想、Emoji 默认开启，空格联想、首字母大写默认关闭）
+  // 输入设置：默认值（联想、Emoji 默认开启，空格联想、首字母大写默认关闭）
   static getChineseThink(): boolean {
     return Settings.getFlagOr(KEY_CHINESE_THINK, true);
   }

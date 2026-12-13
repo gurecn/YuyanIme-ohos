@@ -1,26 +1,18 @@
 // 键盘公共类型与交互命令。面板只负责渲染并通过命令字符串回调页面，
 // 页面据此驱动具体键盘（BaseKeyboard 子类）行为，新增布局时无需改动面板协议
 
+// 与 Settings.LAYOUT_* 同值，页面按它选键盘类与面板
 export enum LayoutMode {
-  QWERTY = 0,
-  T9 = 1
+  QWERTY = 0, T9 = 1, DOUBLE = 2, LX17 = 3, STROKE = 4
 }
 
 export enum PanelMode {
-  LETTERS = 0,
-  SYMBOLS = 1,
-  EMOJI = 2,
-  SETTINGS = 3,
-  LAYOUTS = 4,
-  SHORTCUTS = 5,
-  CLIPBOARD = 6,
-  NUMBER = 7
+  LETTERS = 0, SYMBOLS = 1, EMOJI = 2, SETTINGS = 3, LAYOUTS = 4, SHORTCUTS = 5, CLIPBOARD = 6, NUMBER = 7
 }
 
 // 候选栏当前内容的来源：引擎候选、联想词、算式结果，点击处理各不相同
 export enum CandidateSource {
-  ENGINE = 0,
-  ASSOCIATE = 1
+  ENGINE = 0, ASSOCIATE = 1
 }
 
 export interface KeyChoices {

@@ -1,17 +1,19 @@
-import { QWERTY_CHOICES, QWERTY_ROW_BOTTOM, QWERTY_ROW_MIDDLE, QWERTY_ROW_TOP } from '../KeyMaps';
+import { QWERTY_CHOICES, QWERTY_KEYS, QWERTY_ROW_BOTTOM, QWERTY_ROW_MIDDLE, QWERTY_ROW_TOP } from '../KeyMaps';
 import { KeyChoices, KeyboardCommand } from '../KeyboardTypes';
 import { FUNCTION_BG, KEY_BG, KEY_COLOR, KEY_PRESSED, SUB_COLOR } from '../KeyboardTheme';
 
 // 中英切换键里非当前语言的字符色
 const LANG_DIM_COLOR: string = '#5D5D5D';
 
-// 全键盘：键面随 Shift/Caps 大小写，字母键的按下气泡与长按候选由页面处理
+// 全键盘：键面随 Shift/Caps 大小写，字母键的按下气泡与长按候选由页面处理。
+// 双拼时页面把 mnemonics 按 QWERTY_KEYS 顺序传进来，键底标出当前方案的韵母
 @Component
 export struct QwertyPanel {
   @Prop englishMode: boolean = false;
   @Prop shiftOn: boolean = false;
   @Prop shiftLock: boolean = false;
   @Prop pressedKey: string = '';
+  @Prop mnemonics: string[] = [];
   @State shiftPressed: boolean = false;
   onKeyTouch: (keyId: string, label: string, choices: string[], initial: number,
     event: TouchEvent, command: string) => void = () => {
@@ -91,7 +93,13 @@ export struct QwertyPanel {
     return choices;
   }
 
-  // 副符号（数字/符号）在上、字母在下，整体居中
+  // 韵母提示按 QWERTY_KEYS 顺序对齐；非双拼布局 mnemonics 为空
+  private mnemonic(key: string): string {
+    const index: number = QWERTY_KEYS.indexOf(key);
+    return index >= 0 && index < this.mnemonics.length ? this.mnemonics[index] : '';
+  }
+
+  // 副符号（数字/符号）在上、字母在下，双拼韵母在最下，整体居中
   @Builder
   keyCap(key: string) {
     Column() {
@@ -102,6 +110,12 @@ export struct QwertyPanel {
       Text(this.keyLabel(key))
         .fontSize(19)
         .fontColor(KEY_COLOR)
+      Text(this.mnemonic(key))
+        .fontSize(9)
+        .fontColor(SUB_COLOR)
+        .height(12)
+        .maxLines(1)
+        .textOverflow({ overflow: TextOverflow.Ellipsis })
     }
     .layoutWeight(1)
     .height('100%')

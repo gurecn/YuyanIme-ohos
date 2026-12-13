@@ -8,15 +8,18 @@ const TITLE_COLOR: string = '#131415';
 const DISABLED_COLOR: string = '#B8B8B8';
 const SECTION_COLOR: string = '#888888';
 const DIVIDER_COLOR: string = '#E5E5E5';
+const ARROW_COLOR: string = '#C7C7CC';
 const SWITCH_COLOR: string = '#2891FF';
 
-// 输入设置，条目对齐 iOS YYIInputSettingVC：繁体输出、中文联想、空格选择联想、自动首字母大写、候选词 Emoji
+// 输入设置，条目对齐 iOS YYIInputSettingVC：繁体输出、中文联想、空格选择联想、双拼方案与提示、自动首字母大写、候选词 Emoji
 @Entry
 @Component
 struct InputSettings {
   @State traditional: boolean = false;
   @State chineseThink: boolean = true;
   @State spaceThink: boolean = false;
+  @State doubleSchema: string = Settings.DEFAULT_DOUBLE_SCHEMA;
+  @State doubleMnemonic: boolean = true;
   @State autoShift: boolean = false;
   @State showEmoji: boolean = true;
 
@@ -25,8 +28,20 @@ struct InputSettings {
     this.traditional = Settings.getTraditional();
     this.chineseThink = Settings.getChineseThink();
     this.spaceThink = Settings.getSpaceThink();
+    this.doubleSchema = Settings.getDoublePinyinSchema();
+    this.doubleMnemonic = Settings.getDoublePinyinMnemonic();
     this.autoShift = Settings.getAutoShift();
     this.showEmoji = Settings.getShowEmoji();
+  }
+
+  // 双拼方案的候选项，顺序与 iOS 一致
+  private schemaMenu(): MenuElement[] {
+    return Settings.DOUBLE_SCHEMAS.map((schema: string): MenuElement => {
+      return {
+        value: Settings.doublePinyinDisplayName(schema),
+        action: () => this.onDoubleSchema(schema)
+      };
+    });
   }
 
   private onChineseThink(isOn: boolean): void {
@@ -67,6 +82,16 @@ struct InputSettings {
           .width('100%')
           .backgroundColor(CARD_BG)
 
+          this.sectionTitle('双拼')
+          Column() {
+            this.doubleSchemaRow()
+            this.rowDivider()
+            this.switchRow('双拼按键提示', this.doubleMnemonic, true,
+              (isOn: boolean) => this.onDoubleMnemonic(isOn))
+          }
+          .width('100%')
+          .backgroundColor(CARD_BG)
+
           this.sectionTitle('英文')
           Column() {
             this.switchRow('自动首字母大写', this.autoShift, true,
@@ -100,6 +125,16 @@ struct InputSettings {
     Settings.setAutoShift(isOn);
   }
 
+  private onDoubleSchema(schema: string): void {
+    this.doubleSchema = schema;
+    Settings.setDoublePinyinSchema(schema);
+  }
+
+  private onDoubleMnemonic(isOn: boolean): void {
+    this.doubleMnemonic = isOn;
+    Settings.setDoublePinyinMnemonic(isOn);
+  }
+
   private onShowEmoji(isOn: boolean): void {
     this.showEmoji = isOn;
     Settings.setShowEmoji(isOn);
@@ -117,6 +152,28 @@ struct InputSettings {
       .fontColor(SECTION_COLOR)
       .width('100%')
       .padding({ left: 16, top: 16, bottom: 8 })
+  }
+
+  // iOS 用动作面板选方案，这里用 bindMenu 弹同一份清单
+  @Builder
+  doubleSchemaRow() {
+    Row() {
+      Text('双拼方案')
+        .fontSize(16)
+        .fontColor(TITLE_COLOR)
+      Blank()
+      Text(Settings.doublePinyinDisplayName(this.doubleSchema))
+        .fontSize(15)
+        .fontColor(SECTION_COLOR)
+      Text('›')
+        .fontSize(20)
+        .fontColor(ARROW_COLOR)
+        .margin({ left: 6 })
+    }
+    .width('100%')
+    .height(54)
+    .padding({ left: 16, right: 16 })
+    .bindMenu(this.schemaMenu())
   }
 
   @Builder

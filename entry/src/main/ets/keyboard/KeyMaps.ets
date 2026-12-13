@@ -1,8 +1,10 @@
-import { KeyChoices } from './KeyboardTypes';
+import { KeyChoices, KeyboardCommand } from './KeyboardTypes';
 
 export const QWERTY_ROW_TOP: string[] = ['q', 'w', 'e', 'r', 't', 'y', 'u', 'i', 'o', 'p'];
 export const QWERTY_ROW_MIDDLE: string[] = ['a', 's', 'd', 'f', 'g', 'h', 'j', 'k', 'l'];
 export const QWERTY_ROW_BOTTOM: string[] = ['z', 'x', 'c', 'v', 'b', 'n', 'm'];
+// 三行键面摊平，双拼韵母提示按这个顺序对齐
+export const QWERTY_KEYS: string[] = QWERTY_ROW_TOP.concat(QWERTY_ROW_MIDDLE, QWERTY_ROW_BOTTOM);
 
 // 全键长按候选与右上角副符号，对齐 iOS FullChinese.plist / FullEnglish.plist
 export const QWERTY_CHOICES: Map<string, KeyChoices> = new Map<string, KeyChoices>([
@@ -265,3 +267,88 @@ export const T9_CHOICES: string[][] = [
   ['W', 'X', 'Y', 'Z', 'w', 'x', 'y', 'z', '9'],
 ];
 export const T9_INITIAL: number[] = [0, 3, 6, 0, 3, 6, 0, 3, 8];
+
+// 笔画/乱序17 的键面条目：label 是键面主符号，top 是键顶小字，bottom 是键底韵母提示。
+export interface GridKey {
+  label: string;
+  top: string;
+  bottom: string;
+  command: string;
+}
+
+export const STROKE_KEYS: GridKey[] = [
+  { label: '一', top: '1', bottom: '', command: KeyboardCommand.char('h') },
+  { label: '丨', top: '2', bottom: '', command: KeyboardCommand.char('s') },
+  { label: '丿', top: '3', bottom: '', command: KeyboardCommand.char('p') },
+  { label: '丶', top: '4', bottom: '', command: KeyboardCommand.char('n') },
+  { label: '⼄', top: '5', bottom: '', command: KeyboardCommand.char('z') },
+  { label: '通配', top: '6', bottom: '', command: KeyboardCommand.char('x') },
+  { label: '分词', top: '7', bottom: '', command: KeyboardCommand.APOSTROPHE },
+  { label: '-', top: '8', bottom: '', command: KeyboardCommand.char('-') },
+  { label: '=', top: '9', bottom: '', command: KeyboardCommand.char('=') },
+];
+
+// 笔画右列：删除键由面板按命令识别，触摸走长按连删而不是点击
+export const STROKE_SIDE_KEYS: GridKey[] = [
+  { label: '删除', top: '', bottom: '', command: KeyboardCommand.BACKSPACE },
+  { label: '重输', top: '', bottom: '', command: KeyboardCommand.RESET },
+  { label: '@', top: '', bottom: '', command: KeyboardCommand.raw('@') },
+];
+
+// 乱序17：17 个双拼键 + 删除铺满 6×3，没有右侧功能列。
+// 拼写码是大写末码，小写会被 schema 当成单字简拼（与 iOS 的 uppercaseString 一致）
+const LX17_TITLES: string[] = ['HP', 'Sh', 'Zh', 'B', 'oXv', 'MS',
+  'L', 'D', 'Y', 'WZ', 'JK', 'NR',
+  'Ch', 'Q~', 'G', 'FC', 'T'];
+const LX17_CODES: string[] = ['H', 'S', 'Z', 'B', 'X', 'M',
+  'L', 'D', 'Y', 'W', 'J', 'N',
+  'C', 'Q', 'G', 'F', 'T'];
+const LX17_MNEMONICS: string[] = ['a ia ua', 'en in', 'ang iao', 'ao iong', 'uai uan', 'ie uo',
+  'ai ue', 'u', 'eng ing', 'e', 'i', 'an',
+  'iang ui', 'ian uang', 'ei un', 'iu ou', 'er ong'];
+
+export const LX17_KEYS: GridKey[] = LX17_TITLES.map((title: string, index: number): GridKey => {
+  return { label: title, top: '', bottom: LX17_MNEMONICS[index], command: KeyboardCommand.char(LX17_CODES[index]) };
+}).concat([
+  { label: '删除', top: '', bottom: '', command: KeyboardCommand.BACKSPACE }
+]);
+
+// 双拼韵母提示，按 QWERTY 键位给出当前方案的韵母，取自 iOS YYIDoublePinyinMnemonicMap
+export const DOUBLE_MNEMONICS: Map<string, Map<string, string>> = new Map<string, Map<string, string>>([
+  ['natural', new Map<string, string>([
+    ['Q', 'iu'], ['W', 'ia ua'], ['R', 'uan van'], ['T', 'ue ve'], ['Y', 'uai ing'],
+    ['U', 'sh'], ['I', 'ch'], ['O', 'uo'], ['P', 'un vn'], ['S', 'iong ong'],
+    ['D', 'iang uang'], ['F', 'en'], ['G', 'eng'], ['H', 'ang'], ['J', 'an'],
+    ['K', 'ao'], ['L', 'ai'], ['Z', 'ei'], ['X', 'ie'], ['C', 'iao'],
+    ['V', 'ui zh'], ['B', 'ou'], ['N', 'in'], ['M', 'ian']])],
+  ['abc', new Map<string, string>([
+    ['Q', 'ei'], ['W', 'ian'], ['E', 'ch'], ['R', 'iu er'], ['T', 'iang uang'],
+    ['Y', 'ing'], ['O', 'uo'], ['P', 'uan'], ['A', 'zh'], ['S', 'iong ong'],
+    ['D', 'ia ua'], ['F', 'en'], ['G', 'eng'], ['H', 'ang'], ['J', 'an'],
+    ['K', 'ao'], ['L', 'ai'], ['Z', 'iao'], ['X', 'ie'],
+    ['C', 'in uai'], ['V', 've sh'], ['B', 'ou'], ['N', 'un'], ['M', 'ue ui']])],
+  ['mspy', new Map<string, string>([
+    ['Q', 'iu'], ['W', 'ia ua'], ['R', 'uan er'], ['T', 'ue'], ['Y', 'uai v'],
+    ['U', 'sh'], ['I', 'ch'], ['O', 'uo'], ['P', 'un'], ['S', 'ong iong'],
+    ['D', 'iang uang'], ['F', 'en'], ['G', 'eng'], ['H', 'ang'], ['J', 'an'],
+    ['K', 'ao'], ['L', 'ai'], ['Z', 'ei'], ['X', 'ie'], ['C', 'iao'],
+    ['V', 've ui zh'], ['B', 'ou'], ['N', 'in'], ['M', 'ian']])],
+  ['sogou', new Map<string, string>([
+    ['Q', 'iu'], ['W', 'ia ua'], ['R', 'uan er'], ['T', 'ue ve'], ['Y', 'uai v'],
+    ['U', 'sh'], ['I', 'ch'], ['O', 'uo'], ['P', 'un'], ['S', 'ong iong'],
+    ['D', 'iang uang'], ['F', 'en'], ['G', 'eng'], ['H', 'ang'], ['J', 'an'],
+    ['K', 'ao'], ['L', 'ai'], ['Z', 'ei'], ['X', 'ie'], ['C', 'iao'],
+    ['V', 'ui zh'], ['B', 'ou'], ['N', 'in'], ['M', 'ian']])],
+  ['ziguang', new Map<string, string>([
+    ['Q', 'ao'], ['W', 'en'], ['R', 'an'], ['T', 'eng'], ['Y', 'in uai'],
+    ['U', 'zh'], ['I', 'sh'], ['O', 'uo'], ['P', 'ai'], ['A', 'ch'],
+    ['S', 'ang'], ['D', 'ie'], ['F', 'ian'], ['G', 'iang uang'],
+    ['H', 'ong iong'], ['J', 'iu er'], ['K', 'ei'], ['L', 'uan'], ['Z', 'ou'],
+    ['X', 'ia ua'], ['B', 'iao'], ['N', 'ui ve ue'], ['M', 'un']])],
+  ['flypy', new Map<string, string>([
+    ['Q', 'iu'], ['W', 'ei'], ['R', 'uan van'], ['T', 'ue ve'], ['Y', 'un vn'],
+    ['U', 'sh'], ['I', 'ch'], ['O', 'uo'], ['P', 'ie'], ['S', 'iong ong'],
+    ['D', 'ai'], ['F', 'en'], ['G', 'eng'], ['H', 'ang'], ['J', 'an'],
+    ['K', 'ing uai'], ['L', 'iang uang'], ['Z', 'ou'], ['X', 'ia ua'], ['C', 'ao'],
+    ['V', 'ui zh'], ['B', 'in'], ['N', 'iao'], ['M', 'ian']])],
+]);

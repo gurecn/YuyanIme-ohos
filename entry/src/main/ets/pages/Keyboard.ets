@@ -13,31 +13,24 @@ import { EnglishShift } from '../keyboard/EnglishShift';
 import { GridCatalog } from '../keyboard/GridCatalog';
 import { PlatformBridge } from '../keyboard/PlatformBridge';
 import {
-  EditorEditResult,
-  EditorSaveResult,
-  EDITOR_FIELD_CODE,
-  EDITOR_FIELD_CONTENT,
-  ShortcutEditor
+  EditorEditResult,EditorSaveResult,EDITOR_FIELD_CODE,EDITOR_FIELD_CONTENT,ShortcutEditor
 } from '../keyboard/ShortcutEditor';
 import {
-  CandidateSource,
-  KeyboardCommand,
-  KEY_CODE_APOSTROPHE,
-  KEY_CODE_BACKSPACE,
-  KEY_CODE_COMMA,
-  KEY_CODE_PERIOD,
-  LayoutMode,
-  PanelMode
+  CandidateSource,KeyboardCommand,KEY_CODE_APOSTROPHE,KEY_CODE_BACKSPACE,KEY_CODE_COMMA,KEY_CODE_PERIOD,LayoutMode,PanelMode
 } from '../keyboard/KeyboardTypes';
 import {
-  GridGroup
+  GridGroup, LX17_KEYS, STROKE_KEYS, STROKE_SIDE_KEYS
 } from '../keyboard/KeyMaps';
 import { ACCENT_COLOR, KEY_COLOR, PANEL_BG, SUB_COLOR } from '../keyboard/KeyboardTheme';
+import { DoubleKeyboard } from '../keyboard/DoubleKeyboard';
+import { Lx17Keyboard } from '../keyboard/Lx17Keyboard';
 import { QwertyKeyboard } from '../keyboard/QwertyKeyboard';
+import { StrokeKeyboard } from '../keyboard/StrokeKeyboard';
 import { T9Keyboard } from '../keyboard/T9Keyboard';
 import { CandidateBar, CandidateExpandPanel } from '../keyboard/ui/CandidateViews';
 import { QwertyPanel } from '../keyboard/ui/QwertyPanel';
 import { T9Panel } from '../keyboard/ui/T9Panel';
+import { KeyGridPanel } from '../keyboard/ui/KeyGridPanel';
 import { NumberPanel } from '../keyboard/ui/NumberPanel';
 import { EmojiPanel, SymbolPanel } from '../keyboard/ui/GridPanels';
 import { ClipboardPanel, LayoutsPanel, SettingsPanel, ShortcutsPanel } from '../keyboard/ui/ToolPanels';
@@ -85,6 +78,8 @@ struct Keyboard {
   @State isLastPage: boolean = true;
   @State pageNo: number = 0;
   @State layoutMode: LayoutMode = LayoutMode.QWERTY;
+  // 双拼键面的韵母提示，按 QWERTY_KEYS 顺序；非双拼布局为空数组
+  @State mnemonics: string[] = [];
   @State panelMode: PanelMode = PanelMode.LETTERS;
   @State pinyinList: string[] = [];
   @State pinyinCode: string = '';
@@ -123,6 +118,8 @@ struct Keyboard {
   @StorageProp('rimeReady') @Watch('onEngineReady') rimeReady: boolean = false;
   @StorageProp('yuyanLayout') @Watch('onLayoutChanged') activeLayout: number = -1;
   private keyboard: BaseKeyboard = new QwertyKeyboard();
+  // 当前 keyboard 实例对应的布局，切换时按它决定要不要重建实例
+  private keyboardKind: LayoutMode = LayoutMode.QWERTY;
   // 常用语编辑器的文本模型，页面把其字段镜像到上面的 @State 参与渲染
   private editor: ShortcutEditor = new ShortcutEditor();
   // 符号/表情分类目录，groups 镜像到 @State 供网格渲染
@@ -215,8 +212,7 @@ struct Keyboard {
     this.candidateFontSize = Settings.getCandidateFontSize();
     this.keyBubbleOn = Settings.getKeyBubble();
     // 英文是临时态，面板始终按全键渲染，避免与英文 schema 不一致
-    this.layoutMode = !this.englishMode && Settings.getLayout() === Settings.LAYOUT_T9
-      ? LayoutMode.T9 : LayoutMode.QWERTY;
+    this.layoutMode = this.englishMode ? LayoutMode.QWERTY : BaseKeyboard.modeOf(Settings.getLayout());
     hilog.info(DOMAIN, TAG, 'keyboard layout=%{public}d pageSize=%{public}d',
       this.layoutMode, Settings.getPageSize());
     this.ensureKeyboard();
@@ -231,10 +227,10 @@ struct Keyboard {
   }
 
   private ensureKeyboard(): void {
-    const wantT9: boolean = !this.englishMode && this.layoutMode === LayoutMode.T9;
-    const currentT9: boolean = this.keyboard instanceof T9Keyboard;
-    if (wantT9 !== currentT9) {
-      this.keyboard = wantT9 ? new T9Keyboard() : new QwertyKeyboard();
+    const want: LayoutMode = this.englishMode ? LayoutMode.QWERTY : this.layoutMode;
+    if (want !== this.keyboardKind) {
+      this.keyboard = this.newKeyboard(want);
+      this.keyboardKind = want;
     }
     this.keyboard.englishMode = this.englishMode;
     this.keyboard.attach(this.client, this.controller);
@@ -248,6 +244,23 @@ struct Keyboard {
     this.syncFromKeyboard();
   }
 
+  // 英文与双拼都用全键键面，区别只在双拼挂韵母提示，所以按布局取实例而不是按键面
+  private newKeyboard(layout: LayoutMode): BaseKeyboard {
+    if (layout === LayoutMode.T9) {
+      return new T9Keyboard();
+    }
+    if (layout === LayoutMode.DOUBLE) {
+      return new DoubleKeyboard();
+    }
+    if (layout === LayoutMode.LX17) {
+      return new Lx17Keyboard();
+    }
+    if (layout === LayoutMode.STROKE) {
+      return new StrokeKeyboard();
+    }
+    return new QwertyKeyboard();
+  }
+
   private syncFromKeyboard(): void {
     const keyboard: BaseKeyboard = this.keyboard;
     this.composition = keyboard.composition;
@@ -258,6 +271,7 @@ struct Keyboard {
     this.pinyinList = keyboard.pinyinList().slice();
     this.pinyinCode = keyboard.pinyinCode();
     this.preview = keyboard.previewText();
+    this.mnemonics = keyboard instanceof DoubleKeyboard ? keyboard.mnemonics() : [];
     if (this.candidatesExpanded && this.candidates.length === 0) {
       this.closeCandidatePanel();
     }
@@ -328,7 +342,7 @@ struct Keyboard {
     return this.emojiGroups[this.emojiCategory].items;
   }
 
-  // 表情网格第 8 格（下标 7）留给右上角悬浮的删除按钮，与 iOS 的做法一致
+  // 表情网格第 8 格（下标 7）留给右上角悬浮的删除按钮
   private emojiDisplayItems(): string[] {
     const items: string[] = this.emojiItems();
     const display: string[] = [];
@@ -341,7 +355,7 @@ struct Keyboard {
     return display;
   }
 
-  // 进入符号/数字/表情面板时压入来源，返回键按栈回退（123 → 符号 → 返回 → 123，与 iOS 一致）
+  // 进入符号/数字/表情面板时压入来源，返回键按栈回退（123 → 符号 → 返回 → 123）
   private openGridPanel(mode: PanelMode): void {
     if (this.panelMode === mode) {
       return;
@@ -383,7 +397,7 @@ struct Keyboard {
     this.emojiGroups = this.catalog.emojiGroups;
   }
 
-  // 点符号：未锁定时上屏后回到上一个键盘（与 iOS 符号键盘的锁键行为一致）
+  // 点符号：未锁定时上屏后回到上一个键盘
   private tapSymbol(item: string): void {
     this.dispatch(KeyboardCommand.raw(item));
     this.rememberRecent(Recents.KIND_SYMBOL, item);
@@ -401,11 +415,8 @@ struct Keyboard {
     if (!this.rimeReady) {
       return;
     }
-    this.keyboard.attach(this.client, this.controller);
-    this.keyboard.loadSettings();
-    this.keyboard.layout = this.englishMode ? LayoutMode.QWERTY : this.layoutMode;
-    this.keyboard.refresh();
-    this.syncFromKeyboard();
+    // 走 ensureKeyboard 而不是就地改实例：布局换了要换键盘类，否则键面与实例会脱节
+    this.ensureKeyboard();
     if (this.panelMode === PanelMode.SHORTCUTS && !this.shortcutEditing) {
       this.loadShortcuts();
     }
@@ -416,8 +427,7 @@ struct Keyboard {
     if (this.activeLayout < 0) {
       return;
     }
-    const mode: LayoutMode =
-      this.activeLayout === Settings.LAYOUT_T9 ? LayoutMode.T9 : LayoutMode.QWERTY;
+    const mode: LayoutMode = BaseKeyboard.modeOf(this.activeLayout);
     const wasEnglish: boolean = this.englishMode;
     this.englishMode = false;
     if (mode === this.layoutMode && !wasEnglish) {
@@ -529,7 +539,6 @@ struct Keyboard {
         this.showTip('无痕模式下已禁用常用语');
         return;
       }
-      // 引擎未就绪时 PhraseStore 还没对齐目录，先不让进面板
       if (!RimeEngine.isPrepared()) {
         this.showTip('引擎初始化中，请稍候');
         return;
@@ -571,11 +580,7 @@ struct Keyboard {
       return;
     }
     this.englishMode = enabled;
-    if (enabled) {
-      this.layoutMode = LayoutMode.QWERTY;
-    } else {
-      this.layoutMode = Settings.getLayout() === Settings.LAYOUT_T9 ? LayoutMode.T9 : LayoutMode.QWERTY;
-    }
+    this.layoutMode = enabled ? LayoutMode.QWERTY : BaseKeyboard.modeOf(Settings.getLayout());
     this.resetShiftState();
     hilog.info(DOMAIN, TAG, 'switch schema english=%{public}s', `${enabled}`);
     this.reloadKeyboard();
@@ -614,7 +619,7 @@ struct Keyboard {
 
   private chooseLayout(layout: number): void {
     this.closeGridPanels();
-    const mode: LayoutMode = layout === Settings.LAYOUT_T9 ? LayoutMode.T9 : LayoutMode.QWERTY;
+    const mode: LayoutMode = BaseKeyboard.modeOf(layout);
     const wasEnglish: boolean = this.englishMode;
     this.englishMode = false;
     if (mode !== this.layoutMode || wasEnglish) {
@@ -626,7 +631,12 @@ struct Keyboard {
     this.bridge.switchSubtype(layout);
   }
 
-  // 子面板的头部换成「返回 + 标题」，与 iOS 的剪贴板 / 常用语 / 键盘选择一致
+  // 笔画与乱序17 共用同一个键面组件，只差键表、列数、字号与是否带右侧功能列
+  private isStroke(): boolean {
+    return this.layoutMode === LayoutMode.STROKE;
+  }
+
+  // 子面板的头部换成「返回 + 标题」
   private showsPanelToolbar(): boolean {
     return !this.shortcutEditing && (this.panelMode === PanelMode.SHORTCUTS ||
       this.panelMode === PanelMode.LAYOUTS || this.panelMode === PanelMode.CLIPBOARD);
@@ -642,7 +652,7 @@ struct Keyboard {
     return '常用语';
   }
 
-  // 设置态左上角显示选中的语燕图标（无返回键，与 iOS 一致），再点回到输入键盘
+  // 设置态左上角显示选中的语燕图标，再点回到输入键盘
   private toggleSettingsPanel(): void {
     const wasEditing: boolean = this.shortcutEditing;
     this.exitShortcutEditor();
@@ -921,7 +931,7 @@ struct Keyboard {
     }
   }
 
-  // 气泡锚定在按键上而不是手指位置，避免遮挡手指（与 iOS 一致）
+  // 气泡锚定在按键上而不是手指位置，避免遮挡手指
   private onKeyDown(keyId: string, label: string, choices: string[], initial: number,
     event: TouchEvent, command: string): void {
     if (event.touches.length === 0) {
@@ -1138,12 +1148,13 @@ struct Keyboard {
           }
 
           if (this.panelMode === PanelMode.LETTERS) {
-            if (this.layoutMode === LayoutMode.QWERTY) {
+            if (this.layoutMode === LayoutMode.QWERTY || this.layoutMode === LayoutMode.DOUBLE) {
               QwertyPanel({
                 englishMode: this.englishMode,
                 shiftOn: this.shiftOn,
                 shiftLock: this.shiftLock,
                 pressedKey: this.pressedKey,
+                mnemonics: this.mnemonics,
                 onKeyTouch: (keyId: string, label: string, choices: string[], initial: number,
                   event: TouchEvent, command: string) =>
                   this.handleKeyTouch(keyId, label, choices, initial, event, command),
@@ -1152,8 +1163,25 @@ struct Keyboard {
                 onShiftDoubleTap: () => this.onShiftDoubleTap(),
                 onDispatch: (command: string) => this.dispatch(command)
               })
-            } else {
+            } else if (this.layoutMode === LayoutMode.T9) {
               T9Panel({
+                pinyinList: this.pinyinList,
+                pinyinCode: this.pinyinCode,
+                englishMode: this.englishMode,
+                pressedKey: this.pressedKey,
+                onKeyTouch: (keyId: string, label: string, choices: string[], initial: number,
+                  event: TouchEvent, command: string) =>
+                  this.handleKeyTouch(keyId, label, choices, initial, event, command),
+                onDeleteTouch: (event: TouchEvent) => this.handleDeleteTouch(event),
+                onDispatch: (command: string) => this.dispatch(command)
+              })
+            } else {
+              KeyGridPanel({
+                keys: this.isStroke() ? STROKE_KEYS : LX17_KEYS,
+                sideKeys: this.isStroke() ? STROKE_SIDE_KEYS : [],
+                columns: this.isStroke() ? 3 : 6,
+                labelSize: this.isStroke() ? 22 : 15,
+                showNumberKey: !this.isStroke(),
                 pinyinList: this.pinyinList,
                 pinyinCode: this.pinyinCode,
                 englishMode: this.englishMode,
@@ -1255,7 +1283,7 @@ struct Keyboard {
       .position({ x: this.bubbleX, y: this.bubbleY })
   }
 
-  // 长按气泡：白底黑字，选中项为蓝色圆角块白字（对齐 iOS）
+  // 长按气泡：白底黑字，选中项为蓝色圆角块白字
   @Builder
   choiceBubble() {
     Row() {
@@ -1279,7 +1307,7 @@ struct Keyboard {
     .position({ x: this.bubbleX, y: this.bubbleY })
   }
 
-  // 没有候选词时，候选栏位置显示工具栏（语燕设置、表情、收起键盘），与 iOS 一致
+  // 没有候选词时，候选栏位置显示工具栏（语燕设置、表情、收起键盘）
   // 设置菜单页左上角保持语燕图标但换成选中态，再点回到输入键盘
   @Builder
   menuBar() {
@@ -1351,7 +1379,7 @@ struct Keyboard {
     .backgroundColor('#F5F5F5')
   }
 
-  // 子面板头部：左侧返回+标题（常用语右侧带加号），替换键盘菜单栏，对齐 iOS
+  // 子面板头部：左侧返回+标题（常用语右侧带加号），替换键盘菜单栏
   @Builder
   panelToolbar(title: string, showAdd: boolean) {
     Row() {

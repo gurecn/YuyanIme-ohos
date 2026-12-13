@@ -91,11 +91,27 @@ export abstract class BaseKeyboard {
 
   // ---- 设置与引擎 ----
 
-  // 布局与中英切换由页面持有并重建键盘，这里只负责把设置读进引擎
+  // Settings.LAYOUT_* 与 LayoutMode 同值，未知 id 回落到全拼全键
+  static modeOf(layout: number): LayoutMode {
+    if (layout === Settings.LAYOUT_T9) {
+      return LayoutMode.T9;
+    }
+    if (layout === Settings.LAYOUT_DOUBLE) {
+      return LayoutMode.DOUBLE;
+    }
+    if (layout === Settings.LAYOUT_LX17) {
+      return LayoutMode.LX17;
+    }
+    if (layout === Settings.LAYOUT_STROKE) {
+      return LayoutMode.STROKE;
+    }
+    return LayoutMode.QWERTY;
+  }
+
+  // 布局与语言变化由页面持有并重建键盘，这里只负责把设置读进引擎
   loadSettings(): void {
     // 英文是临时态，始终使用全键，切回中文时恢复偏好布局
-    const preferred: LayoutMode =
-      Settings.getLayout() === Settings.LAYOUT_T9 ? LayoutMode.T9 : LayoutMode.QWERTY;
+    const preferred: LayoutMode = BaseKeyboard.modeOf(Settings.getLayout());
     this.layout = this.englishMode ? LayoutMode.QWERTY : preferred;
     hilog.info(DOMAIN, TAG, 'keyboard layout=%{public}d pageSize=%{public}d',
       this.layout, Settings.getPageSize());
