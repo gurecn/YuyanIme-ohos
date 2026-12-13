@@ -56,7 +56,7 @@ export struct CandidateBar {
 
       if (this.candidatesFromEngine) {
         Row() {
-          Image($r('app.media.kb_arr_right'))
+          Image($r('app.media.ic_menu_arrow_down'))
             .width(20)
             .height(20)
             .objectFit(ImageFit.Contain)
@@ -233,15 +233,15 @@ export struct CandidateExpandPanel {
       Column({ space: 0.5 }) {
         SideTextKey({ label: '返回', flush: true, onTap: () => this.onCollapse() })
         SideIconKey({
-          icon: $r('app.media.kb_del'),
+          icon: $r('app.media.sdk_skb_key_delete_icon'),
           deleteMode: true,
           flush: true,
           onTouchKey: (event: TouchEvent) => this.onDeleteTouch(event)
         })
         SideTextKey({ label: '重输', flush: true, onTap: () => this.onReset() })
-        // 上翻/下翻始终可点：到顶/到底时点击只是滚不动（对齐 iOS 的 MAX/MIN 夹取）
-        SideIconKey({ icon: $r('app.media.kb_arr_up'), flush: true, onTap: () => this.pageUp() })
-        SideIconKey({ icon: $r('app.media.kb_arr_down'), flush: true, onTap: () => this.pageDown() })
+        // 上翻/下翻始终可点：到顶/到底时点击只是滚不动
+        SideIconKey({ icon: $r('app.media.ic_menu_arrow_up'), flush: true, onTap: () => this.pageUp() })
+        SideIconKey({ icon: $r('app.media.ic_menu_arrow_down'), flush: true, onTap: () => this.pageDown() })
       }
       .width(CANDIDATE_PANEL_SIDE_WIDTH)
       .height('100%')

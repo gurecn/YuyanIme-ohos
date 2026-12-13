@@ -28,7 +28,7 @@ export struct CategoryBar {
           // iOS 把第一个「常用」分类画成图标（yyi_common_icon）
           if (title === '常用') {
             Row() {
-              Image($r('app.media.kb_common_icon'))
+              Image($r('app.media.icon_emojibar_recents'))
                 .width(20)
                 .height(20)
                 .objectFit(ImageFit.Contain)
@@ -145,19 +145,19 @@ export struct SymbolPanel {
 
       Column({ space: 4 }) {
         SideIconKey({
-          icon: $r('app.media.kb_del'),
+          icon: $r('app.media.sdk_skb_key_delete_icon'),
           deleteMode: true,
           onTouchKey: (event: TouchEvent) => this.onDeleteTouch(event)
         })
         // 符号网格按屏翻页，在组件内滚动，不经过页面命令分发
         SideIconKey({
-          icon: $r('app.media.kb_arr_up'),
+          icon: $r('app.media.ic_menu_arrow_up'),
           onTap: () => {
             this.scroller.scrollBy(0, -this.cellHeight() * 4);
           }
         })
         SideIconKey({
-          icon: $r('app.media.kb_arr_down'),
+          icon: $r('app.media.ic_menu_arrow_down'),
           onTap: () => {
             this.scroller.scrollBy(0, this.cellHeight() * 4);
           }
@@ -209,7 +209,7 @@ export struct SymbolPanel {
   @Builder
   lockKey() {
     Row() {
-      Image(this.locked ? $r('app.media.kb_lock') : $r('app.media.kb_unlock'))
+      Image(this.locked ? $r('app.media.icon_symbol_lock') : $r('app.media.kb_unlock'))
         .width(20)
         .height(20)
         .objectFit(ImageFit.Contain)
@@ -293,7 +293,7 @@ export struct EmojiPanel {
 
         // 删除键悬浮在网格第一行最右格上方，iOS 用白底 + #A9B1C1 20% 遮罩，左侧大圆角
         Row() {
-          Image($r('app.media.kb_del'))
+          Image($r('app.media.sdk_skb_key_delete_icon'))
             .width(26)
             .height(19)
             .objectFit(ImageFit.Contain)

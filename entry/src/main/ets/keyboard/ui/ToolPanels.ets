@@ -4,7 +4,7 @@ import { ClipboardItem } from '../../core/Clipboard';
 import { KeyboardCommand } from '../KeyboardTypes';
 import { ACCENT_COLOR, KEY_BG, KEY_COLOR, SUB_COLOR } from '../KeyboardTheme';
 
-// 键盘内设置入口，为图标网格；顶部对齐、无标题行，返回靠菜单栏的语燕按钮
+// 键盘内设置入口，为图标网格；顶部对齐、无标题行，左上角语燕图标为选中态
 @Component
 export struct SettingsPanel {
   @Prop incognito: boolean = false;
@@ -15,13 +15,13 @@ export struct SettingsPanel {
 
   build() {
     Row() {
-      this.settingEntry($r('app.media.kb_setting_emoji'), '表情', KeyboardCommand.EMOJI, true)
-      this.settingEntry($r('app.media.kb_setting_layout'), '键盘选择', KeyboardCommand.LAYOUTS, true)
-      this.settingEntry($r('app.media.kb_setting_clipboard'), '剪贴板', KeyboardCommand.CLIPBOARD,
+      this.settingEntry($r('app.media.ic_menu_emoji'), '表情', KeyboardCommand.EMOJI, true)
+      this.settingEntry($r('app.media.ic_menu_keyboard'), '键盘选择', KeyboardCommand.LAYOUTS, true)
+      this.settingEntry($r('app.media.ic_menu_clipboard'), '剪贴板', KeyboardCommand.CLIPBOARD,
         !this.incognito)
-      this.settingEntry($r('app.media.kb_setting_shortcut'), '常用语', KeyboardCommand.SHORTCUTS,
+      this.settingEntry($r('app.media.ic_menu_phrases'), '常用语', KeyboardCommand.SHORTCUTS,
         !this.incognito)
-      this.settingEntry($r('app.media.kb_setting_more'), '更多设置', KeyboardCommand.MORE_SETTINGS, true)
+      this.settingEntry($r('app.media.ic_menu_setting'), '更多设置', KeyboardCommand.MORE_SETTINGS, true)
     }
     .layoutWeight(1)
     .width('100%')
@@ -55,7 +55,7 @@ export struct SettingsPanel {
   }
 }
 
-// 键盘选择：不带标题行，返回靠菜单栏的语燕按钮
+// 键盘选择：面板内不带标题行，返回与标题由 Keyboard 的面板头部承担
 @Component
 export struct LayoutsPanel {
   @Prop currentLayout: number = Settings.LAYOUT_QWERTY;
@@ -77,14 +77,7 @@ export struct LayoutsPanel {
   @Builder
   layoutOption(layout: number, label: string) {
     Column() {
-      Column() {
-        this.layoutPreview(layout)
-      }
-      .width(84)
-      .height(56)
-      .borderRadius(6)
-      .backgroundColor('#C6CAD1')
-      .justifyContent(FlexAlign.Center)
+      this.layoutPreview(layout)
 
       Text(label)
         .fontSize(12)
@@ -99,55 +92,15 @@ export struct LayoutsPanel {
     .onClick(() => this.onChooseLayout(layout))
   }
 
+  // 与 Android 的键盘选择共用 selece_input_mode_* 图标：40dp 画布需原尺寸渲染
   @Builder
   layoutPreview(layout: number) {
-    if (layout === Settings.LAYOUT_T9) {
-      Row({ space: 3 }) {
-        Column()
-          .width(12)
-          .height(48)
-          .borderRadius(3)
-          .backgroundColor('#B9BEC6')
-        Column({ space: 3 }) {
-          Row({ space: 3 }) {
-            this.miniKey()
-            this.miniKey()
-            this.miniKey()
-          }
-          Row({ space: 3 }) {
-            this.miniKey()
-            this.miniKey()
-            this.miniKey()
-          }
-          Row({ space: 3 }) {
-            this.miniKey()
-            this.miniKey()
-            this.miniKey()
-          }
-        }
-      }
+    Image(layout === Settings.LAYOUT_T9 ? $r('app.media.selece_input_mode_py9')
+      : $r('app.media.selece_input_mode_py26'))
+      .width(48)
       .height(48)
-      .justifyContent(FlexAlign.Center)
-    } else {
-      Column({ space: 4 }) {
-        Row().width('100%').height(8).borderRadius(2).backgroundColor('#FFFFFF')
-        Row().width('88%').height(8).borderRadius(2).backgroundColor('#FFFFFF')
-        Row().width('76%').height(8).borderRadius(2).backgroundColor('#FFFFFF')
-        Row().width('100%').height(8).borderRadius(2).backgroundColor('#FFFFFF')
-      }
-      .width(72)
-      .height(48)
-      .justifyContent(FlexAlign.Center)
-    }
-  }
-
-  @Builder
-  miniKey() {
-    Column()
-      .width(14)
-      .height(14)
-      .borderRadius(2)
-      .backgroundColor('#FFFFFF')
+      .objectFit(ImageFit.Contain)
+      .fillColor(this.currentLayout === layout ? ACCENT_COLOR : '#5D5D5D')
   }
 }
 

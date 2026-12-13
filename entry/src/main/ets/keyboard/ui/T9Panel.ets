@@ -71,7 +71,7 @@ export struct T9Panel {
           .height('100%')
 
           Column({ space: 5 }) {
-            this.t9SideIconKey($r('app.media.kb_del'))
+            this.t9SideIconKey($r('app.media.sdk_skb_key_delete_icon'))
             this.t9SideKey('重输', KeyboardCommand.RESET)
             this.t9SideKey('123', KeyboardCommand.NUMBER)
           }
@@ -190,7 +190,7 @@ export struct T9Panel {
         .fontSize(9)
         .fontColor(SUB_COLOR)
         .height(12)
-      Image($r('app.media.kb_space'))
+      Image($r('app.media.sdk_skb_key_space_icon'))
         .width(26)
         .height(16)
         .objectFit(ImageFit.Contain)
@@ -229,10 +229,11 @@ export struct T9Panel {
   @Builder
   enterKey(weight: number) {
     Stack({ alignContent: Alignment.Center }) {
-      Image($r('app.media.kb_enter'))
+      Image($r('app.media.sdk_skb_key_enter_icon'))
         .width(26)
         .height(19)
         .objectFit(ImageFit.Contain)
+        .fillColor(Color.White)
     }
     .layoutWeight(weight)
     .height('100%')

@@ -157,7 +157,7 @@ export struct QwertyPanel {
         .fontSize(9)
         .fontColor(SUB_COLOR)
         .height(12)
-      Image($r('app.media.kb_space'))
+      Image($r('app.media.sdk_skb_key_space_icon'))
         .width(26)
         .height(16)
         .objectFit(ImageFit.Contain)
@@ -176,10 +176,11 @@ export struct QwertyPanel {
   @Builder
   enterKey(weight: number) {
     Stack({ alignContent: Alignment.Center }) {
-      Image($r('app.media.kb_enter'))
+      Image($r('app.media.sdk_skb_key_enter_icon'))
         .width(26)
         .height(19)
         .objectFit(ImageFit.Contain)
+        .fillColor(Color.White)
     }
     .layoutWeight(weight)
     .height('100%')
@@ -193,7 +194,7 @@ export struct QwertyPanel {
   @Builder
   deleteKey(weight: number) {
     Row() {
-      Image($r('app.media.kb_del'))
+      Image($r('app.media.sdk_skb_key_delete_icon'))
         .width(26)
         .height(19)
         .objectFit(ImageFit.Contain)
@@ -214,8 +215,8 @@ export struct QwertyPanel {
   shiftKey(weight: number) {
     Stack({ alignContent: Alignment.Center }) {
       Image(this.shiftLock
-        ? $r('app.media.kb_shift_lock')
-        : (this.shiftOn ? $r('app.media.kb_shift_active') : $r('app.media.kb_shift')))
+        ? $r('app.media.shift_lock_2_icon')
+        : (this.shiftOn ? $r('app.media.shift_on_1_icon') : $r('app.media.shift_off_0_icon')))
         .width(17)
         .height(20)
         .objectFit(ImageFit.Contain)

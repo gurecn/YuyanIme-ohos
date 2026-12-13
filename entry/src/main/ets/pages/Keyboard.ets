@@ -626,24 +626,28 @@ struct Keyboard {
     this.bridge.switchSubtype(layout);
   }
 
-  // 语燕按钮：字母/符号/表情面板时进设置，设置类面板时返回字母键盘（与 iOS 的反复切换一致）
-  // 设置态及其子页：语燕图标亮色高亮（与 iOS YYIInputViewToolBar 选中态一致）
-  private inSettingsTree(): boolean {
-    return this.panelMode === PanelMode.SETTINGS || this.panelMode === PanelMode.LAYOUTS ||
-      this.panelMode === PanelMode.SHORTCUTS || this.panelMode === PanelMode.CLIPBOARD;
+  // 子面板的头部换成「返回 + 标题」，与 iOS 的剪贴板 / 常用语 / 键盘选择一致
+  private showsPanelToolbar(): boolean {
+    return !this.shortcutEditing && (this.panelMode === PanelMode.SHORTCUTS ||
+      this.panelMode === PanelMode.LAYOUTS || this.panelMode === PanelMode.CLIPBOARD);
   }
 
+  private panelTitle(): string {
+    if (this.panelMode === PanelMode.LAYOUTS) {
+      return '键盘选择';
+    }
+    if (this.panelMode === PanelMode.CLIPBOARD) {
+      return '剪贴板';
+    }
+    return '常用语';
+  }
+
+  // 设置态左上角显示选中的语燕图标（无返回键，与 iOS 一致），再点回到输入键盘
   private toggleSettingsPanel(): void {
     const wasEditing: boolean = this.shortcutEditing;
     this.exitShortcutEditor();
-    if (wasEditing) {
-      this.panelHistory = [];
-      this.panelMode = PanelMode.LETTERS;
-      return;
-    }
-    const inSettings: boolean = this.inSettingsTree();
     this.panelHistory = [];
-    this.panelMode = inSettings ? PanelMode.LETTERS : PanelMode.SETTINGS;
+    this.panelMode = wasEditing ? PanelMode.LETTERS : PanelMode.SETTINGS;
   }
 
   // 键盘内的常用语：列表直接取引擎的 PhraseStore，进面板时重新查一次
@@ -686,12 +690,6 @@ struct Keyboard {
     this.exitShortcutEditor();
     this.panelHistory = [];
     this.panelMode = PanelMode.SHORTCUTS;
-  }
-
-  // 常用语列表左上角返回：回到键盘设置面板（对齐 iOS 的返回设置）
-  private closeShortcutPanel(): void {
-    this.panelHistory = [];
-    this.panelMode = PanelMode.SETTINGS;
   }
 
   private inCodeField(): boolean {
@@ -1122,9 +1120,9 @@ struct Keyboard {
             onCollapse: () => this.closeCandidatePanel()
           })
         } else {
-          if (!this.shortcutEditing && this.panelMode === PanelMode.SHORTCUTS) {
-            // 常用语列表页：拼音栏保持在上，同一个菜单栏槽位换成专属工具栏（返回+标题、加号）
-            this.shortcutToolbar()
+          if (this.showsPanelToolbar()) {
+            // 子面板：拼音栏保持在上，同一个菜单栏槽位换成「返回 + 标题」（常用语右侧带加号）
+            this.panelToolbar(this.panelTitle(), this.panelMode === PanelMode.SHORTCUTS)
           } else if (this.candidates.length === 0) {
             this.menuBar()
           } else {
@@ -1282,27 +1280,34 @@ struct Keyboard {
   }
 
   // 没有候选词时，候选栏位置显示工具栏（语燕设置、表情、收起键盘），与 iOS 一致
+  // 设置菜单页左上角保持语燕图标但换成选中态，再点回到输入键盘
   @Builder
   menuBar() {
     Row() {
       Row() {
-        Image(this.inSettingsTree() ?
-          $r('app.media.logo') : $r('app.media.kb_logo_inactive'))
+        Image(this.panelMode === PanelMode.SETTINGS ?
+          $r('app.media.ic_menu_yuyan_active') : $r('app.media.ic_menu_yuyan_normal'))
           .width(28)
           .height(28)
       }
       .width(44)
       .height('100%')
       .justifyContent(FlexAlign.Center)
-      .onClick(() => this.toggleSettingsPanel())
+      .onClick(() => {
+        if (this.panelMode === PanelMode.SETTINGS) {
+          this.closeGridPanels();
+        } else {
+          this.toggleSettingsPanel();
+        }
+      })
 
       Blank()
 
       Row() {
-        Image(this.panelMode === PanelMode.EMOJI ?
-          $r('app.media.kb_emoji_active') : $r('app.media.kb_emoji'))
+        Image($r('app.media.ic_menu_emoji'))
           .width(24)
           .height(24)
+          .fillColor(this.panelMode === PanelMode.EMOJI ? ACCENT_COLOR : '#5D5D5D')
       }
       .width(40)
       .height('100%')
@@ -1316,7 +1321,7 @@ struct Keyboard {
         .color('#D4D9E0')
 
       Row() {
-        Image($r('app.media.kb_hide'))
+        Image($r('app.media.ic_menu_hide_keyboard'))
           .width(24)
           .height(24)
       }
@@ -1346,15 +1351,15 @@ struct Keyboard {
     .backgroundColor('#F5F5F5')
   }
 
-  // 常用语列表工具栏：左侧返回+标题，右侧加号，替换键盘菜单栏（对齐 iOS）
+  // 子面板头部：左侧返回+标题（常用语右侧带加号），替换键盘菜单栏，对齐 iOS
   @Builder
-  shortcutToolbar() {
+  panelToolbar(title: string, showAdd: boolean) {
     Row() {
       Row() {
-        Image($r('app.media.kb_shortcut_back'))
+        Image($r('app.media.ic_menu_back'))
           .width(15)
           .height(15)
-        Text('常用语')
+        Text(title)
           .fontSize(16)
           .fontColor(KEY_COLOR)
           .margin({ left: 6 })
@@ -1362,20 +1367,23 @@ struct Keyboard {
       .height('100%')
       .padding({ left: 14, right: 12 })
       .alignItems(VerticalAlign.Center)
-      .onClick(() => this.closeShortcutPanel())
+      .onClick(() => this.closeGridPanels())
 
       Blank()
 
-      Row() {
-        Image($r('app.media.kb_shortcut_add'))
-          .width(24)
-          .height(24)
+      if (showAdd) {
+        Row() {
+          Image($r('app.media.ic_menu_plus'))
+            .width(24)
+            .height(24)
+            .fillColor(ACCENT_COLOR)
+        }
+        .width(44)
+        .height('100%')
+        .justifyContent(FlexAlign.Center)
+        .margin({ right: 6 })
+        .onClick(() => this.enterShortcutEditor())
       }
-      .width(44)
-      .height('100%')
-      .justifyContent(FlexAlign.Center)
-      .margin({ right: 6 })
-      .onClick(() => this.enterShortcutEditor())
     }
     .width('100%')
     .height(42)

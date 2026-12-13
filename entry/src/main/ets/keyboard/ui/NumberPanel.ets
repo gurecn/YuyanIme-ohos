@@ -85,7 +85,7 @@ export struct NumberPanel {
 
       Column({ space: 5 }) {
         SideIconKey({
-          icon: $r('app.media.kb_del'),
+          icon: $r('app.media.sdk_skb_key_delete_icon'),
           bgColor: KEY_BG,
           deleteMode: true,
           onTouchKey: (event: TouchEvent) => this.onDeleteTouch(event)
@@ -131,7 +131,7 @@ export struct NumberPanel {
   @Builder
   numberSpaceKey() {
     Row() {
-      Image($r('app.media.kb_space'))
+      Image($r('app.media.sdk_skb_key_space_icon'))
         .width(26)
         .height(16)
         .objectFit(ImageFit.Contain)
@@ -150,10 +150,11 @@ export struct NumberPanel {
   @Builder
   sideEnterKey() {
     Stack({ alignContent: Alignment.Center }) {
-      Image($r('app.media.kb_enter'))
+      Image($r('app.media.sdk_skb_key_enter_icon'))
         .width(26)
         .height(19)
         .objectFit(ImageFit.Contain)
+        .fillColor(Color.White)
     }
     .layoutWeight(1)
     .width('100%')

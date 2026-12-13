@@ -4,7 +4,7 @@ import { KEY_COLOR, SIDE_KEY_BG, SIDE_KEY_PRESSED } from '../KeyboardTheme';
 // 注意属性名避开 background/onClick/onTouch/enabled 等 CustomComponent 内置属性
 @Component
 export struct SideIconKey {
-  icon: Resource = $r('app.media.kb_del');
+  icon: Resource = $r('app.media.sdk_skb_key_delete_icon');
   bgColor: string = SIDE_KEY_BG;
   @Prop keyEnabled: boolean = true;
   // 平铺模式：方形无缝键，按下高亮对齐 iOS 候选展开面板
