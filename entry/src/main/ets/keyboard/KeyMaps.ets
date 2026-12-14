@@ -276,13 +276,14 @@ export interface GridKey {
   command: string;
 }
 
+// 笔画：prism 由 speller/algebra 的 xform 转成大写编码，送小写查不到音节（与乱序17 同口径）
 export const STROKE_KEYS: GridKey[] = [
-  { label: '一', top: '1', bottom: '', command: KeyboardCommand.char('h') },
-  { label: '丨', top: '2', bottom: '', command: KeyboardCommand.char('s') },
-  { label: '丿', top: '3', bottom: '', command: KeyboardCommand.char('p') },
-  { label: '丶', top: '4', bottom: '', command: KeyboardCommand.char('n') },
-  { label: '⼄', top: '5', bottom: '', command: KeyboardCommand.char('z') },
-  { label: '通配', top: '6', bottom: '', command: KeyboardCommand.char('x') },
+  { label: '一', top: '1', bottom: '', command: KeyboardCommand.char('H') },
+  { label: '丨', top: '2', bottom: '', command: KeyboardCommand.char('S') },
+  { label: '丿', top: '3', bottom: '', command: KeyboardCommand.char('P') },
+  { label: '丶', top: '4', bottom: '', command: KeyboardCommand.char('N') },
+  { label: '⼄', top: '5', bottom: '', command: KeyboardCommand.char('Z') },
+  { label: '通配', top: '6', bottom: '', command: KeyboardCommand.char('X') },
   { label: '分词', top: '7', bottom: '', command: KeyboardCommand.APOSTROPHE },
   { label: '-', top: '8', bottom: '', command: KeyboardCommand.char('-') },
   { label: '=', top: '9', bottom: '', command: KeyboardCommand.char('=') },

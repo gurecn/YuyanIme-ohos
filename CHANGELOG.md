@@ -13,6 +13,7 @@
 
 ### 变更
 
+- 笔画送码改大写 `HSPNZX`（含通配 `X`）：`data-v3` 起 `stroke.prism.bin` 由完整 `speller/algebra` 重编（最终 `data-v5` 单通配每码最多一个 `X`，11.04 MB；data-v4 全组合曾为 51.9 MB），prism 只剩大写音节，原先的 `hspnzx` 查不到任何候选；`KeyMaps.STROKE_KEYS` 与 `StrokeKeyboard.ets` 的注释同步，`RimeEngine.ets` 的 `DATA_VERSION` 抬到 `data-v5` 让已装设备按 `RAW_DATA_FILES` 重拷 rawfile，随包换入 14 个 `.bin`（82.48 MiB）（待提交）
 - 候选展开面板「返回」键取消强调色，文字颜色与「重输」一致（待提交）
 - 键盘与设置面板的图标改用 Android 同名 SVG，删除被替换的 `kb_*` PNG；动作色（表情选中、新增常用语）用 `fillColor` 染色，发送键回车图标置白（待提交）
 - 键盘选择面板改用 Android `selece_input_mode_*` 图标（`py9` / `py26` / `dpy26` / `lx17` / `stroke`），替换原先手绘的迷你键盘图形；每行四格铺开五档，选中态只用图标染色表达（强调色 vs `#5D5D5D`），格子去掉底色、描边与圆角，与 iOS 同一表达（待提交）

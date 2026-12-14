@@ -5,7 +5,7 @@ import { LayoutMode } from './KeyboardTypes';
 const STROKE_GLYPHS: string[] = ['⼀', '⼁', '⼃', '⼂', '⼄', '*'];
 const STROKE_CODES: string = 'HSPNZX';
 
-// 笔画：stroke 方案，键面送小写 h/s/p/n/z/x，预编辑把编码换成形似笔画
+// 笔画：stroke 方案，键面送大写 H/S/P/N/Z/X，预编辑把编码换成形似笔画
 export class StrokeKeyboard extends GridKeyboard {
   constructor() {
     super(LayoutMode.STROKE);

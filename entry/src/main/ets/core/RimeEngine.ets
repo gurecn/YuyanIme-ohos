@@ -5,7 +5,7 @@ import yuyanrime, { RimeContextInfo } from 'libyuyanrime.so';
 
 const DOMAIN: number = 0x3200;
 const TAG: string = 'YYIRime';
-const DATA_VERSION: string = 'data-v2';
+const DATA_VERSION: string = 'data-v5';
 
 const RAW_DATA_FILES: string[] = [
   'build/pinyin.prism.bin',
