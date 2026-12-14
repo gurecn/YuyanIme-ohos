@@ -7,9 +7,9 @@ import {
   T9_ROWS
 } from '../KeyMaps';
 import { KeyboardCommand } from '../KeyboardTypes';
-import { FUNCTION_BG, KEY_BG, KEY_COLOR, KEY_PRESSED, SUB_COLOR } from '../KeyboardTheme';
-
-const LANG_DIM_COLOR: string = '#5D5D5D';
+import {
+  FUNCTION_BG, FUNCTION_PRESSED, KEY_BG, KEY_COLOR, KEY_PRESSED, KEY_SEPARATOR, LANG_DIM_COLOR,SUB_COLOR
+} from '../KeyboardTheme';
 
 // 九宫格：左列拼音（无编码时显示标点）+ 中间九键 + 右列功能键 + 底部符号/空格/中英/回车
 @Component
@@ -47,7 +47,7 @@ export struct T9Panel {
         .layoutWeight(1)
         .width('100%')
         .scrollBar(BarState.Off)
-        .divider({ strokeWidth: 0.5, color: '#AEB3BA' })
+        .divider({ strokeWidth: 0.5, color: KEY_SEPARATOR })
       }
       .width('16%')
       .height('100%')
@@ -146,7 +146,7 @@ export struct T9Panel {
       .textAlign(TextAlign.Center)
       .borderRadius(6)
       .backgroundColor(FUNCTION_BG)
-      .stateStyles({ pressed: { .backgroundColor('#FFFFFF') } })
+      .stateStyles({ pressed: { .backgroundColor(FUNCTION_PRESSED) } })
       .onClick(() => this.onDispatch(command))
   }
 
@@ -157,6 +157,7 @@ export struct T9Panel {
         .width(26)
         .height(19)
         .objectFit(ImageFit.Contain)
+        .fillColor(KEY_COLOR)
     }
     .layoutWeight(1)
     .width('100%')
@@ -164,12 +165,12 @@ export struct T9Panel {
     .alignItems(VerticalAlign.Center)
     .borderRadius(6)
     .backgroundColor(FUNCTION_BG)
-    .stateStyles({ pressed: { .backgroundColor('#FFFFFF') } })
+    .stateStyles({ pressed: { .backgroundColor(FUNCTION_PRESSED) } })
     .onTouch((event: TouchEvent) => this.onDeleteTouch(event))
   }
 
   @Builder
-  t9BottomKey(label: string, weight: number, background: string, command: string) {
+  t9BottomKey(label: string, weight: number, background: ResourceColor, command: string) {
     Text(label)
       .fontSize(label.length > 1 ? 14 : 18)
       .fontColor(KEY_COLOR)
@@ -178,7 +179,7 @@ export struct T9Panel {
       .textAlign(TextAlign.Center)
       .borderRadius(6)
       .backgroundColor(background)
-      .stateStyles({ pressed: { .backgroundColor('#FFFFFF') } })
+      .stateStyles({ pressed: { .backgroundColor(FUNCTION_PRESSED) } })
       .onClick(() => this.onDispatch(command))
   }
 
@@ -194,6 +195,7 @@ export struct T9Panel {
         .width(26)
         .height(16)
         .objectFit(ImageFit.Contain)
+        .fillColor(KEY_COLOR)
     }
     .layoutWeight(weight)
     .height('100%')
@@ -221,7 +223,7 @@ export struct T9Panel {
     .borderRadius(6)
     .backgroundColor(FUNCTION_BG)
     .margin({ left: margin, right: margin })
-    .stateStyles({ pressed: { .backgroundColor('#FFFFFF') } })
+    .stateStyles({ pressed: { .backgroundColor(FUNCTION_PRESSED) } })
     .onClick(() => this.onDispatch(KeyboardCommand.ENGLISH))
   }
 

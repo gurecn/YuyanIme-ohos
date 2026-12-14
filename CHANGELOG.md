@@ -7,6 +7,7 @@
 
 ### 新增
 
+- 键盘扩展兼容系统深色模式：新增 `resources/dark/element/color.json`（与浅色同名 42 个 `kbd_*` 资源色），`keyboard/KeyboardTheme.ets` 改为 `ResourceColor` 常量，键面 / 候选栏 / 符号表情 / 设置面板 / 剪贴板 / 常用语 / 头部与气泡全部随系统浅 / 深色切换，深色调色板对齐 iOS；单色图标用 `fillColor` 着色；`ic_menu_yuyan_normal` / `ic_menu_back` 原为描边 SVG 无法被 `fillColor` 染色，改为填充路径；设置菜单图标补 `fillColor(KEY_COLOR)`；`kb_unlock.png` 换为 `kb_unlock.svg`；主 App 页面仍保持浅色（待提交）
 - 键盘内设置新增「键盘调节」：对齐 Android / iOS 的按键区遮罩、四向手柄与居中重置/确认交互，支持高度 150–320vp（默认 232vp 保持总高 300vp）、单边伸缩宽度（下限 `max(300vp, 65% 可用宽度)`、锚定对侧边缘）与水平偏移；高度由 `keyboard/KeyboardGeometry.ets` 经 `adjustPanelRect` 应用到面板窗口（固定态窗口被系统强制屏宽），宽度与水平偏移由页面内容区缩进实现，状态与拖动换算在 `keyboard/KeyboardAdjustController.ets`、遮罩在 `keyboard/ui/KeyboardAdjustOverlay.ets`，进入调节时遮罩下切换为输入键盘、确认/返回退出后停在输入键盘，并持久化到设置文件（待提交）
 - 键盘内设置菜单改为一行四格换行排列，六个入口不再挤在一行（待提交）
 - 全量引入 Android VectorDrawable 转换的 125 个 SVG 图标（`resources/base/media`，沿用 Android 原名）（待提交）

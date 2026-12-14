@@ -1,9 +1,8 @@
 import { QWERTY_CHOICES, QWERTY_KEYS, QWERTY_ROW_BOTTOM, QWERTY_ROW_MIDDLE, QWERTY_ROW_TOP } from '../KeyMaps';
 import { KeyChoices, KeyboardCommand } from '../KeyboardTypes';
-import { FUNCTION_BG, KEY_BG, KEY_COLOR, KEY_PRESSED, SUB_COLOR } from '../KeyboardTheme';
-
-// 中英切换键里非当前语言的字符色
-const LANG_DIM_COLOR: string = '#5D5D5D';
+import {
+  FUNCTION_BG, FUNCTION_PRESSED, KEY_BG, KEY_COLOR, KEY_PRESSED, LANG_DIM_COLOR, SUB_COLOR
+} from '../KeyboardTheme';
 
 // 全键盘：键面随 Shift/Caps 大小写，字母键的按下气泡与长按候选由页面处理。
 // 双拼时页面把 mnemonics 按 QWERTY_KEYS 顺序传进来，键底标出当前方案的韵母
@@ -128,7 +127,7 @@ export struct QwertyPanel {
   }
 
   @Builder
-  weightKey(label: string, weight: number, background: string, command: string) {
+  weightKey(label: string, weight: number, background: ResourceColor, command: string) {
     Text(label)
       .fontSize(label.length > 1 ? 14 : 18)
       .fontColor(KEY_COLOR)
@@ -138,7 +137,7 @@ export struct QwertyPanel {
       .borderRadius(6)
       .backgroundColor(background)
       .margin({ left: 2, right: 2 })
-      .stateStyles({ pressed: { .backgroundColor('#FFFFFF') } })
+      .stateStyles({ pressed: { .backgroundColor(FUNCTION_PRESSED) } })
       .onClick(() => this.onDispatch(command))
   }
 
@@ -159,7 +158,7 @@ export struct QwertyPanel {
     .borderRadius(6)
     .backgroundColor(FUNCTION_BG)
     .margin({ left: margin, right: margin })
-    .stateStyles({ pressed: { .backgroundColor('#FFFFFF') } })
+    .stateStyles({ pressed: { .backgroundColor(FUNCTION_PRESSED) } })
     .onClick(() => this.onDispatch(KeyboardCommand.ENGLISH))
   }
 
@@ -175,6 +174,7 @@ export struct QwertyPanel {
         .width(26)
         .height(16)
         .objectFit(ImageFit.Contain)
+        .fillColor(KEY_COLOR)
     }
     .layoutWeight(weight)
     .height('100%')
@@ -212,6 +212,7 @@ export struct QwertyPanel {
         .width(26)
         .height(19)
         .objectFit(ImageFit.Contain)
+        .fillColor(KEY_COLOR)
     }
     .layoutWeight(weight)
     .height('100%')
@@ -220,7 +221,7 @@ export struct QwertyPanel {
     .borderRadius(6)
     .backgroundColor(FUNCTION_BG)
     .margin({ left: 2, right: 2 })
-    .stateStyles({ pressed: { .backgroundColor('#FFFFFF') } })
+    .stateStyles({ pressed: { .backgroundColor(FUNCTION_PRESSED) } })
     .onTouch((event: TouchEvent) => this.onDeleteTouch(event))
   }
 
@@ -234,11 +235,12 @@ export struct QwertyPanel {
         .width(17)
         .height(20)
         .objectFit(ImageFit.Contain)
+        .fillColor(KEY_COLOR)
     }
     .layoutWeight(weight)
     .height('100%')
     .borderRadius(6)
-    .backgroundColor(this.shiftPressed ? '#FFFFFF' : FUNCTION_BG)
+    .backgroundColor(this.shiftPressed ? FUNCTION_PRESSED : FUNCTION_BG)
     .margin({ left: 2, right: 2 })
     .gesture(
       GestureGroup(GestureMode.Exclusive,

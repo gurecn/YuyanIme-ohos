@@ -1,19 +1,12 @@
 import { KeyboardCommand } from '../KeyboardTypes';
 import {
-  ACCENT_COLOR,
-  CATEGORY_ACTIVE,
-  CATEGORY_BG,
-  CATEGORY_TEXT,
-  EMOJI_PANEL_BG,
-  KEY_BG,
-  KEY_COLOR,
-  KEY_PRESSED,
-  SIDE_KEY_BG,
-  SYMBOL_PANEL_BG
+  ACCENT_COLOR,CATEGORY_ACTIVE,CATEGORY_BG,CATEGORY_DIVIDER,
+  CATEGORY_TEXT,EMOJI_DELETE_BG,EMOJI_DELETE_PRESSED,EMOJI_PANEL_BG,
+  KEY_BG,KEY_COLOR,KEY_PRESSED,SIDE_KEY_BG,SIDE_KEY_PRESSED_SOFT,SYMBOL_PANEL_BG
 } from '../KeyboardTheme';
 import { SideIconKey, SideTextKey } from './SideKeys';
 
-// 底部分类标签条：iOS 为满高分段控件，选中段略深、段间竖分隔线（YYIHorizontalScrollView）
+// 底部分类标签条
 @Component
 export struct CategoryBar {
   @Prop titles: string[] = [];
@@ -25,13 +18,13 @@ export struct CategoryBar {
     Scroll() {
       Row() {
         ForEach(this.titles, (title: string, index: number) => {
-          // iOS 把第一个「常用」分类画成图标（yyi_common_icon）
           if (title === '常用') {
             Row() {
               Image($r('app.media.icon_emojibar_recents'))
                 .width(20)
                 .height(20)
                 .objectFit(ImageFit.Contain)
+                .fillColor(CATEGORY_TEXT)
             }
             .height('100%')
             .padding({ left: 16, right: 16 })
@@ -48,7 +41,7 @@ export struct CategoryBar {
               .backgroundColor(this.selected === index ? CATEGORY_ACTIVE : CATEGORY_BG)
               .border({
                 width: { right: index === this.titles.length - 1 || this.selected === index ? 0 : 0.5 },
-                color: '#D5D9E0'
+                color: CATEGORY_DIVIDER
               })
               .onClick(() => this.onPick(index))
           }
@@ -67,7 +60,7 @@ export struct CategoryBar {
   }
 }
 
-// 符号面板（对齐 iOS YYISymbolKeyboardView）：
+// 符号面板
 // 中间 4 行流式网格纵向滚动（白底无缝格子）+ 右侧竖排 5 键（删除/上翻/下翻/锁定/返回）+ 底部分类栏
 @Component
 export struct SymbolPanel {
@@ -178,7 +171,7 @@ export struct SymbolPanel {
     .backgroundColor(SYMBOL_PANEL_BG)
   }
 
-  // 符号格宽按文字宽度自适应（iOS 为文字宽 + 26 的流式布局，字号固定 20），保证长符号不被截断
+  // 符号格宽按文字宽度自适应，保证长符号不被截断
   private cellWidth(text: string): number {
     let units: number = 0;
     for (let i = 0; i < text.length; i++) {
@@ -205,7 +198,7 @@ export struct SymbolPanel {
     }
   }
 
-  // 锁定键：锁住后点符号不回到字母键盘（与 iOS 的 yyi_lock / yyi_unlock 一致）
+  // 锁定键：锁住后点符号不回到字母键盘
   @Builder
   lockKey() {
     Row() {
@@ -213,6 +206,7 @@ export struct SymbolPanel {
         .width(20)
         .height(20)
         .objectFit(ImageFit.Contain)
+        .fillColor(CATEGORY_TEXT)
     }
     .layoutWeight(1)
     .width('100%')
@@ -220,12 +214,12 @@ export struct SymbolPanel {
     .alignItems(VerticalAlign.Center)
     .borderRadius(6)
     .backgroundColor(SIDE_KEY_BG)
-    .stateStyles({ pressed: { .backgroundColor('#DFE4EA') } })
+    .stateStyles({ pressed: { .backgroundColor(SIDE_KEY_PRESSED_SOFT) } })
     .onClick(() => this.onToggleLock())
   }
 }
 
-// 表情面板（对齐 iOS YYIEmojiViewController）：
+// 表情面板
 // 4 行 x 8 列纵向滚动网格，删除键悬浮在网格右上角，底部左侧分类标签 + 右侧返回
 @Component
 export struct EmojiPanel {
@@ -291,20 +285,21 @@ export struct EmojiPanel {
           }
         })
 
-        // 删除键悬浮在网格第一行最右格上方，iOS 用白底 + #A9B1C1 20% 遮罩，左侧大圆角
+        // 删除键悬浮在网格第一行最右格上方，白底 + #A9B1C1 20% 遮罩，左侧大圆角
         Row() {
           Image($r('app.media.sdk_skb_key_delete_icon'))
             .width(26)
             .height(19)
             .objectFit(ImageFit.Contain)
+            .fillColor(KEY_COLOR)
         }
         .width(this.cellWidth())
         .height(this.cellHeight())
         .justifyContent(FlexAlign.Center)
         .alignItems(VerticalAlign.Center)
-        .backgroundColor('#F2F4F7')
+        .backgroundColor(EMOJI_DELETE_BG)
         .borderRadius({ topLeft: 16, bottomLeft: 16 })
-        .stateStyles({ pressed: { .backgroundColor('#DDE2E9') } })
+        .stateStyles({ pressed: { .backgroundColor(EMOJI_DELETE_PRESSED) } })
         .onTouch((event: TouchEvent) => this.onDeleteTouch(event))
       }
       .layoutWeight(1)

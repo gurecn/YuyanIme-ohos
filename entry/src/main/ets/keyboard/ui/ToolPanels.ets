@@ -2,7 +2,10 @@ import { Settings } from '../../core/Settings';
 import { ShortcutItem, Shortcuts } from '../../core/Shortcuts';
 import { ClipboardItem } from '../../core/Clipboard';
 import { KeyboardCommand } from '../KeyboardTypes';
-import { ACCENT_COLOR, KEY_COLOR, SUB_COLOR } from '../KeyboardTheme';
+import {
+  ACCENT_COLOR, DELETE_RED, DIVIDING_LINE, ICON_DIM, KEY_COLOR, LINK_BLUE, LIST_BG, LIST_DIVIDER,
+  PANEL_TOOLBAR_BG, SUB_COLOR, TOOL_PANEL_BG
+} from '../KeyboardTheme';
 
 // 键盘内设置入口，为图标网格；顶部对齐、无标题行，左上角语燕图标为选中态
 @Component
@@ -25,7 +28,7 @@ export struct SettingsPanel {
     .layoutWeight(1)
     .width('100%')
     .padding({ top: 12 })
-    .backgroundColor('#F5F5F5')
+    .backgroundColor(TOOL_PANEL_BG)
   }
 
   @Builder
@@ -35,6 +38,7 @@ export struct SettingsPanel {
         .width(32)
         .height(32)
         .objectFit(ImageFit.Contain)
+        .fillColor(KEY_COLOR)
       Text(label)
         .fontSize(12)
         .fontColor(KEY_COLOR)
@@ -90,7 +94,7 @@ export struct LayoutsPanel {
     .layoutWeight(1)
     .width('100%')
     .padding({ left: 12, top: 16 })
-    .backgroundColor('#F5F5F5')
+    .backgroundColor(TOOL_PANEL_BG)
   }
 
   @Builder
@@ -101,7 +105,7 @@ export struct LayoutsPanel {
         .width(48)
         .height(48)
         .objectFit(ImageFit.Contain)
-        .fillColor(this.currentLayout === option.layout ? ACCENT_COLOR : '#5D5D5D')
+        .fillColor(this.currentLayout === option.layout ? ACCENT_COLOR : ICON_DIM)
 
       Text(option.label)
         .fontSize(12)
@@ -173,12 +177,12 @@ export struct ShortcutsPanel {
         .layoutWeight(1)
         .width('100%')
         .scrollBar(BarState.Off)
-        .divider({ strokeWidth: 1, color: '#DBE2EC', startMargin: 12, endMargin: 12 })
+        .divider({ strokeWidth: 1, color: DIVIDING_LINE, startMargin: 12, endMargin: 12 })
       }
     }
     .layoutWeight(1)
     .width('100%')
-    .backgroundColor('#F7F7F7')
+    .backgroundColor(LIST_BG)
   }
 
   @Builder
@@ -202,7 +206,7 @@ export struct ShortcutsPanel {
       }
       .width(60)
       .height('100%')
-      .backgroundColor('#FF3B30')
+      .backgroundColor(DELETE_RED)
       .justifyContent(FlexAlign.Center)
       .onClick(() => this.onDelete(item))
     }
@@ -235,7 +239,7 @@ export struct ClipboardPanel {
         if (this.items.length > 0) {
           Text('清空')
             .fontSize(13)
-            .fontColor('#3478F6')
+            .fontColor(LINK_BLUE)
             .padding({ left: 10, right: 10 })
             .onClick(() => this.onDispatch(KeyboardCommand.CLEAR_CLIPBOARD))
         }
@@ -290,11 +294,11 @@ export struct ClipboardPanel {
         .layoutWeight(1)
         .width('100%')
         .scrollBar(BarState.Off)
-        .divider({ strokeWidth: 0.5, color: '#E5E5E5', startMargin: 16 })
+        .divider({ strokeWidth: 0.5, color: LIST_DIVIDER, startMargin: 16 })
       }
     }
     .layoutWeight(1)
     .width('100%')
-    .backgroundColor('#FFFFFF')
+    .backgroundColor(PANEL_TOOLBAR_BG)
   }
 }

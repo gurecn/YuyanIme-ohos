@@ -3,6 +3,170 @@
     {
       "name": "start_window_background",
       "value": "#FFFFFF"
+    },
+    {
+      "name": "kbd_key_bg",
+      "value": "#FFFFFF"
+    },
+    {
+      "name": "kbd_function_bg",
+      "value": "#B4B6BA"
+    },
+    {
+      "name": "kbd_panel_bg",
+      "value": "#D5D8DC"
+    },
+    {
+      "name": "kbd_key_pressed",
+      "value": "#A9B1C1"
+    },
+    {
+      "name": "kbd_function_pressed",
+      "value": "#FFFFFF"
+    },
+    {
+      "name": "kbd_sub_color",
+      "value": "#999999"
+    },
+    {
+      "name": "kbd_key_color",
+      "value": "#131415"
+    },
+    {
+      "name": "kbd_accent_color",
+      "value": "#2891FF"
+    },
+    {
+      "name": "kbd_lang_dim_color",
+      "value": "#5D5D5D"
+    },
+    {
+      "name": "kbd_symbol_panel_bg",
+      "value": "#DDE4ED"
+    },
+    {
+      "name": "kbd_emoji_panel_bg",
+      "value": "#DBE2EC"
+    },
+    {
+      "name": "kbd_category_bg",
+      "value": "#EDEEF3"
+    },
+    {
+      "name": "kbd_category_active",
+      "value": "#DBDEE7"
+    },
+    {
+      "name": "kbd_category_text",
+      "value": "#5D5D5D"
+    },
+    {
+      "name": "kbd_category_divider",
+      "value": "#D5D9E0"
+    },
+    {
+      "name": "kbd_side_key_bg",
+      "value": "#F7F7F7"
+    },
+    {
+      "name": "kbd_side_key_separator",
+      "value": "#E3E3E3"
+    },
+    {
+      "name": "kbd_side_key_pressed",
+      "value": "#EEEEEE"
+    },
+    {
+      "name": "kbd_side_key_pressed_soft",
+      "value": "#DFE4EA"
+    },
+    {
+      "name": "kbd_candidate_bg",
+      "value": "#F5F5F5"
+    },
+    {
+      "name": "kbd_preview_bg",
+      "value": "#F5F5F5"
+    },
+    {
+      "name": "kbd_toolbar_bg",
+      "value": "#F7F7F7"
+    },
+    {
+      "name": "kbd_panel_toolbar_bg",
+      "value": "#FFFFFF"
+    },
+    {
+      "name": "kbd_dividing_line",
+      "value": "#DBE2EC"
+    },
+    {
+      "name": "kbd_key_separator",
+      "value": "#AEB3BA"
+    },
+    {
+      "name": "kbd_field_border",
+      "value": "#DDDDDD"
+    },
+    {
+      "name": "kbd_editor_bg",
+      "value": "#FFFFFF"
+    },
+    {
+      "name": "kbd_field_bg",
+      "value": "#FFFFFF"
+    },
+    {
+      "name": "kbd_tool_panel_bg",
+      "value": "#F5F5F5"
+    },
+    {
+      "name": "kbd_list_bg",
+      "value": "#F7F7F7"
+    },
+    {
+      "name": "kbd_delete_red",
+      "value": "#FF3B30"
+    },
+    {
+      "name": "kbd_link_blue",
+      "value": "#3478F6"
+    },
+    {
+      "name": "kbd_danger",
+      "value": "#E64340"
+    },
+    {
+      "name": "kbd_emoji_delete_bg",
+      "value": "#F2F4F7"
+    },
+    {
+      "name": "kbd_emoji_delete_pressed",
+      "value": "#DDE2E9"
+    },
+    {
+      "name": "kbd_bubble_bg",
+      "value": "#FFFFFF"
+    },
+    {
+      "name": "kbd_icon_dim",
+      "value": "#5D5D5D"
+    },
+    {
+      "name": "kbd_expand_bg",
+      "value": "#FFFFFF"
+    },
+    {
+      "name": "kbd_expand_shadow",
+      "value": "#91A9B1C1"
+    },
+    {
+      "name": "kbd_preview_text",
+      "value": "#6B7078"
+    },
+    {
+      "name": "kbd_list_divider",
+      "value": "#E5E5E5"
     }
   ]
 }

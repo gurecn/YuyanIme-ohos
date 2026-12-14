@@ -1,11 +1,11 @@
-import { KEY_COLOR, SIDE_KEY_BG, SIDE_KEY_PRESSED } from '../KeyboardTheme';
+import { KEY_COLOR, SIDE_KEY_BG, SIDE_KEY_PRESSED, SIDE_KEY_PRESSED_SOFT } from '../KeyboardTheme';
 
 // 展开候选/符号/数字面板右侧竖列共用的图标键，高度由父列均分
 // 注意属性名避开 background/onClick/onTouch/enabled 等 CustomComponent 内置属性
 @Component
 export struct SideIconKey {
   icon: Resource = $r('app.media.sdk_skb_key_delete_icon');
-  bgColor: string = SIDE_KEY_BG;
+  bgColor: ResourceColor = SIDE_KEY_BG;
   @Prop keyEnabled: boolean = true;
   // 平铺模式：方形无缝键，按下高亮对齐 iOS 候选展开面板
   @Prop flush: boolean = false;
@@ -22,6 +22,7 @@ export struct SideIconKey {
         .width(26)
         .height(19)
         .objectFit(ImageFit.Contain)
+        .fillColor(KEY_COLOR)
     }
     .layoutWeight(1)
     .width('100%')
@@ -49,8 +50,8 @@ export struct SideIconKey {
 @Component
 export struct SideTextKey {
   label: string = '';
-  bgColor: string = SIDE_KEY_BG;
-  color: string = KEY_COLOR;
+  bgColor: ResourceColor = SIDE_KEY_BG;
+  color: ResourceColor = KEY_COLOR;
   @Prop flush: boolean = false;
   onTap: () => void = () => {
   };
@@ -64,7 +65,7 @@ export struct SideTextKey {
       .textAlign(TextAlign.Center)
       .borderRadius(this.flush ? 0 : 6)
       .backgroundColor(this.bgColor)
-      .stateStyles({ pressed: { .backgroundColor(this.flush ? SIDE_KEY_PRESSED : '#DFE4EA') } })
+      .stateStyles({ pressed: { .backgroundColor(this.flush ? SIDE_KEY_PRESSED : SIDE_KEY_PRESSED_SOFT) } })
       .onClick(() => this.onTap())
   }
 }

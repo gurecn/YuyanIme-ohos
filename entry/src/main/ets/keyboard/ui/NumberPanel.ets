@@ -1,6 +1,6 @@
 import { NUM_PUNCTUATIONS, NUM_ROWS } from '../KeyMaps';
 import { KeyboardCommand } from '../KeyboardTypes';
-import { FUNCTION_BG, KEY_BG, KEY_COLOR, KEY_PRESSED } from '../KeyboardTheme';
+import {FUNCTION_BG, FUNCTION_PRESSED, KEY_BG, KEY_COLOR, KEY_PRESSED, KEY_SEPARATOR, TOOL_PANEL_BG} from '../KeyboardTheme';
 import { SideIconKey, SideTextKey } from './SideKeys';
 
 // 数字键盘：
@@ -25,7 +25,7 @@ export struct NumberPanel {
                 .height(36)
                 .textAlign(TextAlign.Center)
                 .backgroundColor('#00000000')
-                .stateStyles({ pressed: { .backgroundColor('#FFFFFF') } })
+                .stateStyles({ pressed: { .backgroundColor(FUNCTION_PRESSED) } })
                 .onClick(() => this.onDispatch(KeyboardCommand.raw(item)))
             }
           }, (item: string) => `num-punct-${item}`)
@@ -33,7 +33,7 @@ export struct NumberPanel {
         .layoutWeight(1)
         .width('100%')
         .scrollBar(BarState.Off)
-        .divider({ strokeWidth: 0.5, color: '#A9AEB5' })
+        .divider({ strokeWidth: 0.5, color: KEY_SEPARATOR })
       }
       .width('16%')
       .height('100%')
@@ -110,12 +110,12 @@ export struct NumberPanel {
     .layoutWeight(1)
     .width('100%')
     .padding({ left: 4, right: 4, top: 6, bottom: 6 })
-    .backgroundColor('#F5F5F5')
+    .backgroundColor(TOOL_PANEL_BG)
   }
 
   // 数字键盘底部行键：符号 / 0
   @Builder
-  numberBottomKey(label: string, background: string, command: string) {
+  numberBottomKey(label: string, background: ResourceColor, command: string) {
     Text(label)
       .fontSize(label.length > 1 ? 15 : 20)
       .fontColor(KEY_COLOR)
@@ -124,7 +124,7 @@ export struct NumberPanel {
       .textAlign(TextAlign.Center)
       .borderRadius(6)
       .backgroundColor(background)
-      .stateStyles({ pressed: { .backgroundColor('#FFFFFF') } })
+      .stateStyles({ pressed: { .backgroundColor(FUNCTION_PRESSED) } })
       .onClick(() => this.onDispatch(command))
   }
 
@@ -135,6 +135,7 @@ export struct NumberPanel {
         .width(26)
         .height(16)
         .objectFit(ImageFit.Contain)
+        .fillColor(KEY_COLOR)
     }
     .layoutWeight(1)
     .height('100%')

@@ -1,32 +1,24 @@
 import { CandidateCell, KeyboardCommand } from '../KeyboardTypes';
 import {
-  FUNCTION_BG,
-  KEY_BG,
-  KEY_COLOR,
-  KEY_PRESSED,
-  PANEL_BG,
-  SIDE_KEY_SEPARATOR
+  CANDIDATE_BG,DIVIDING_LINE,EXPAND_BG,EXPAND_SHADOW,
+  FUNCTION_BG,KEY_BG,KEY_COLOR,KEY_PRESSED,KEY_SEPARATOR,
+  PANEL_BG,SIDE_KEY_SEPARATOR
 } from '../KeyboardTheme';
 import {
-  CANDIDATE_PANEL_COLUMNS,
-  CANDIDATE_PANEL_ROWS,
-  CANDIDATE_PANEL_SIDE_WIDTH
+  CANDIDATE_PANEL_COLUMNS, CANDIDATE_PANEL_ROWS, CANDIDATE_PANEL_SIDE_WIDTH
 } from '../PanelMetrics';
 import { SideIconKey, SideTextKey } from './SideKeys';
 
-// 候选栏：横向滑动选词 + iOS 样式的白底展开键（联想词不显示展开入口）
+// 候选栏：横向滑动选词 + 白底展开键（联想词不显示展开入口）
 @Component
 export struct CandidateBar {
   @Prop candidates: string[] = [];
   @Prop pageNo: number = 0;
   @Prop candidateFontSize: number = 19;
   @Prop candidatesFromEngine: boolean = true;
-  onCandidate: (index: number) => void = () => {
-  };
-  onLongPress: (index: number) => void = () => {
-  };
-  onExpand: () => void = () => {
-  };
+  onCandidate: (index: number) => void = () => {};
+  onLongPress: (index: number) => void = () => {};
+  onExpand: () => void = () => {};
 
   build() {
     Row() {
@@ -60,23 +52,24 @@ export struct CandidateBar {
             .width(20)
             .height(20)
             .objectFit(ImageFit.Contain)
+            .fillColor(KEY_COLOR)
         }
         .width(48)
         .height('100%')
         .justifyContent(FlexAlign.Center)
-        .backgroundColor(Color.White)
-        .shadow({ radius: 3, color: '#91A9B1C1', offsetX: 0, offsetY: 1 })
+        .backgroundColor(EXPAND_BG)
+        .shadow({ radius: 3, color: EXPAND_SHADOW, offsetX: 0, offsetY: 1 })
         .onClick(() => this.onExpand())
       }
     }
     .width('100%')
     .height(42)
     .padding({ left: 12, right: 0 })
-    .backgroundColor('#F5F5F5')
+    .backgroundColor(CANDIDATE_BG)
   }
 }
 
-// 展开候选面板（对齐 iOS YYICandidateWordsExpandView）：
+// 展开候选面板：
 // 左列候选拼音（九键）+ 中间整屏候选网格 + 右列 删除/重输/上翻/下翻/返回。
 // 滚动翻页与滚到底续取都在组件内处理，页面只负责打开/关闭和向引擎续取候选
 @Component
@@ -140,7 +133,7 @@ export struct CandidateExpandPanel {
           .layoutWeight(1)
           .width('100%')
           .scrollBar(BarState.Off)
-          .divider({ strokeWidth: 0.5, color: '#AEB3BA' })
+          .divider({ strokeWidth: 0.5, color: KEY_SEPARATOR })
         }
         .width(CANDIDATE_PANEL_SIDE_WIDTH)
         .height('100%')
@@ -157,14 +150,13 @@ export struct CandidateExpandPanel {
                   .fontColor(KEY_COLOR)
                   .maxLines(1)
                   .textOverflow({ overflow: TextOverflow.Ellipsis })
-                  // iOS 一行内的格子等宽平分（span 只决定一行能放几个），长词也能完整展示
                   .layoutWeight(1)
                   .height(this.rowHeight())
                   .textAlign(TextAlign.Center)
                   .backgroundColor(this.pressedIndex === cell.index ? KEY_PRESSED : KEY_BG)
                   .border({
                     width: { right: colIndex === row.length - 1 ? 0 : 0.5, bottom: 0.5 },
-                    color: '#DBE2EC'
+                    color: DIVIDING_LINE
                   })
                   .onTouch((event: TouchEvent) => this.trackPress(cell.index, event))
                   .gesture(

@@ -23,7 +23,10 @@ import {
 import {
   GridGroup, LX17_KEYS, STROKE_KEYS, STROKE_SIDE_KEYS
 } from '../keyboard/KeyMaps';
-import { ACCENT_COLOR, KEY_COLOR, PANEL_BG, SUB_COLOR } from '../keyboard/KeyboardTheme';
+import {
+  ACCENT_COLOR, BUBBLE_BG, CATEGORY_DIVIDER, DANGER_COLOR, DIVIDING_LINE, ICON_DIM, KEY_COLOR,
+  PANEL_BG, PANEL_TOOLBAR_BG, PREVIEW_BG, PREVIEW_TEXT, SUB_COLOR, TOOLBAR_BG
+} from '../keyboard/KeyboardTheme';
 import { DoubleKeyboard } from '../keyboard/DoubleKeyboard';
 import { Lx17Keyboard } from '../keyboard/Lx17Keyboard';
 import { QwertyKeyboard } from '../keyboard/QwertyKeyboard';
@@ -923,7 +926,7 @@ struct Keyboard {
       },
       secondaryButton: {
         value: '删除',
-        fontColor: '#E64340',
+        fontColor: DANGER_COLOR,
         action: () => {
           if (this.keyboard.deleteUserDictCandidate(index)) {
             this.syncFromKeyboard();
@@ -1369,7 +1372,7 @@ struct Keyboard {
       .height(58)
       .textAlign(TextAlign.Center)
       .borderRadius(10)
-      .backgroundColor('#FFFFFF')
+      .backgroundColor(BUBBLE_BG)
       .shadow({ radius: 2, color: '#4D000000', offsetX: 0, offsetY: 0 })
       .position({ x: this.bubbleX, y: this.bubbleY })
   }
@@ -1387,13 +1390,13 @@ struct Keyboard {
           .height(42)
           .textAlign(TextAlign.Center)
           .borderRadius(3)
-          .backgroundColor(this.choiceIndex === index ? '#2891FF' : '#00000000')
+          .backgroundColor(this.choiceIndex === index ? ACCENT_COLOR : '#00000000')
       }, (item: string, index: number) => `choice-${index}-${item}`)
     }
     .height(52)
     .padding({ left: 4, right: 4 })
     .borderRadius(4)
-    .backgroundColor('#FFFFFF')
+    .backgroundColor(BUBBLE_BG)
     .shadow({ radius: 2, color: '#4D000000', offsetX: 0, offsetY: 0 })
     .position({ x: this.bubbleX, y: this.bubbleY })
   }
@@ -1404,10 +1407,16 @@ struct Keyboard {
   menuBar() {
     Row() {
       Row() {
-        Image(this.panelMode === PanelMode.SETTINGS ?
-          $r('app.media.ic_menu_yuyan_active') : $r('app.media.ic_menu_yuyan_normal'))
-          .width(28)
-          .height(28)
+        if (this.panelMode === PanelMode.SETTINGS) {
+          Image($r('app.media.ic_menu_yuyan_active'))
+            .width(28)
+            .height(28)
+        } else {
+          Image($r('app.media.ic_menu_yuyan_normal'))
+            .width(28)
+            .height(28)
+            .fillColor(KEY_COLOR)
+        }
       }
       .width(44)
       .height('100%')
@@ -1426,7 +1435,7 @@ struct Keyboard {
         Image($r('app.media.ic_menu_emoji'))
           .width(24)
           .height(24)
-          .fillColor(this.panelMode === PanelMode.EMOJI ? ACCENT_COLOR : '#5D5D5D')
+          .fillColor(this.panelMode === PanelMode.EMOJI ? ACCENT_COLOR : ICON_DIM)
       }
       .width(40)
       .height('100%')
@@ -1437,12 +1446,13 @@ struct Keyboard {
         .vertical(true)
         .height(24)
         .strokeWidth(1)
-        .color('#D4D9E0')
+        .color(CATEGORY_DIVIDER)
 
       Row() {
         Image($r('app.media.ic_menu_hide_keyboard'))
           .width(24)
           .height(24)
+          .fillColor(KEY_COLOR)
       }
       .width(47)
       .height('100%')
@@ -1452,7 +1462,7 @@ struct Keyboard {
     .width('100%')
     .height(42)
     .padding({ right: 2 })
-    .backgroundColor('#F7F7F7')
+    .backgroundColor(TOOLBAR_BG)
   }
 
   @Builder
@@ -1460,14 +1470,14 @@ struct Keyboard {
     Row() {
       Text(this.preview)
         .fontSize(14)
-        .fontColor('#6B7078')
+        .fontColor(PREVIEW_TEXT)
         .maxLines(1)
         .textOverflow({ overflow: TextOverflow.Ellipsis })
     }
     .width('100%')
     .height(26)
     .padding({ left: 14, right: 14 })
-    .backgroundColor('#F5F5F5')
+    .backgroundColor(PREVIEW_BG)
   }
 
   // 子面板头部：左侧返回+标题（常用语右侧带加号），替换键盘菜单栏
@@ -1478,6 +1488,7 @@ struct Keyboard {
         Image($r('app.media.ic_menu_back'))
           .width(15)
           .height(15)
+          .fillColor(KEY_COLOR)
         Text(title)
           .fontSize(16)
           .fontColor(KEY_COLOR)
@@ -1512,7 +1523,7 @@ struct Keyboard {
     }
     .width('100%')
     .height(42)
-    .backgroundColor(Color.White)
-    .border({ width: { bottom: 0.5 }, color: '#DBE2EC' })
+    .backgroundColor(PANEL_TOOLBAR_BG)
+    .border({ width: { bottom: 0.5 }, color: DIVIDING_LINE })
   }
 }

@@ -1,5 +1,5 @@
 import { EDITOR_FIELD_CODE, EDITOR_FIELD_CONTENT } from '../ShortcutEditor';
-import { ACCENT_COLOR, KEY_COLOR, SUB_COLOR } from '../KeyboardTheme';
+import { ACCENT_COLOR, EDITOR_BG, FIELD_BG, FIELD_BORDER, KEY_COLOR, SUB_COLOR } from '../KeyboardTheme';
 import { EDITOR_STRIP_HEIGHT_VP } from '../PanelMetrics';
 
 // 常用语编辑条：标题/取消/保存 + 编码与内容两个并排输入框（对齐 iOS）。
@@ -66,8 +66,8 @@ export struct ShortcutEditorBar {
         .justifyContent(this.codes.length === 0 ? FlexAlign.Start : FlexAlign.End)
         .borderRadius(6)
         .borderWidth(1)
-        .borderColor(this.field === EDITOR_FIELD_CODE ? ACCENT_COLOR : '#DDDDDD')
-        .backgroundColor(Color.White)
+        .borderColor(this.field === EDITOR_FIELD_CODE ? ACCENT_COLOR : FIELD_BORDER)
+        .backgroundColor(FIELD_BG)
         .onClick(() => this.onPickField(EDITOR_FIELD_CODE))
 
         // 内容框：单行横向滚动，光标随点击定位并保持在可视区内
@@ -122,8 +122,8 @@ export struct ShortcutEditorBar {
         .padding({ left: 8, right: 8 })
         .borderRadius(6)
         .borderWidth(1)
-        .borderColor(this.field === EDITOR_FIELD_CONTENT ? ACCENT_COLOR : '#DDDDDD')
-        .backgroundColor(Color.White)
+        .borderColor(this.field === EDITOR_FIELD_CONTENT ? ACCENT_COLOR : FIELD_BORDER)
+        .backgroundColor(FIELD_BG)
       }
       .width('100%')
       .padding({ left: 16, right: 16, top: 8 })
@@ -132,6 +132,6 @@ export struct ShortcutEditorBar {
     .width('100%')
     .height(EDITOR_STRIP_HEIGHT_VP)
     .alignItems(HorizontalAlign.Start)
-    .backgroundColor('#FFFFFF')
+    .backgroundColor(EDITOR_BG)
   }
 }
