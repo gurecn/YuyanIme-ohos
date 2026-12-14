@@ -7,6 +7,8 @@
 
 ### 新增
 
+- 键盘内设置新增「键盘调节」：对齐 Android / iOS 的按键区遮罩、四向手柄与居中重置/确认交互，支持高度 150–320vp（默认 232vp 保持总高 300vp）、单边伸缩宽度（下限 `max(300vp, 65% 可用宽度)`、锚定对侧边缘）与水平偏移；高度由 `keyboard/KeyboardGeometry.ets` 经 `adjustPanelRect` 应用到面板窗口（固定态窗口被系统强制屏宽），宽度与水平偏移由页面内容区缩进实现，状态与拖动换算在 `keyboard/KeyboardAdjustController.ets`、遮罩在 `keyboard/ui/KeyboardAdjustOverlay.ets`，进入调节时遮罩下切换为输入键盘、确认/返回退出后停在输入键盘，并持久化到设置文件（待提交）
+- 键盘内设置菜单改为一行四格换行排列，六个入口不再挤在一行（待提交）
 - 全量引入 Android VectorDrawable 转换的 125 个 SVG 图标（`resources/base/media`，沿用 Android 原名）（待提交）
 - 键盘选择面板补齐三档布局：双拼（6 套方案，复用全键键面 + 键底韵母提示）、乱序17（`double_pinyin_ls17`，6×3 键面、删除并入主键区）、笔画（`stroke`，3×3 + 右侧删除/重输/@），与 iOS 同一份键面与送码口径（待提交）
 - 输入设置新增「双拼」分区：双拼方案（小鹤 / 自然码 / 智能ABC / 微软 / 搜狗 / 紫光）与双拼按键提示两个条目（待提交）

@@ -1,12 +1,11 @@
 import { InputMethodExtensionAbility, inputMethodEngine, inputMethod, InputMethodSubtype } from '@kit.IMEKit';
 import { Want } from '@kit.AbilityKit';
 import { BusinessError } from '@kit.BasicServicesKit';
-import { display } from '@kit.ArkUI';
 import { hilog } from '@kit.PerformanceAnalysisKit';
 import { RimeEngine } from '../core/RimeEngine';
 import { Settings } from '../core/Settings';
 import { PrivacyManager } from '../core/PrivacyMode';
-import { PANEL_BASE_HEIGHT_VP } from '../keyboard/PanelMetrics';
+import { KeyboardGeometry } from '../keyboard/KeyboardGeometry';
 
 const DOMAIN: number = 0x3200;
 const TAG: string = 'YYIRime';
@@ -43,6 +42,8 @@ export default class YuyanImeExtension extends InputMethodExtensionAbility {
       AppStorage.setOrCreate('imeClient', client);
       AppStorage.setOrCreate('imeController', controller);
       this.ensurePanel();
+      // 常驻面板每次输入会话都按当前保存的几何与屏幕方向重新应用
+      this.resizePanel();
       this.showPanel();
     };
     this.inputStopHandler = () => {
@@ -136,14 +137,10 @@ export default class YuyanImeExtension extends InputMethodExtensionAbility {
 
   private resizePanel(): void {
     const panel = this.panel;
-    if (panel === undefined) {
+    if (panel === undefined || !this.panelReady) {
       return;
     }
-    const screen = display.getDefaultDisplaySync();
-    // 300vp = 26vp 拼音预览 + 42vp 候选/工具栏 + 232vp 键盘
-    panel.resize(screen.width, Math.round(PANEL_BASE_HEIGHT_VP * screen.densityPixels)).catch((error: Error) => {
-      hilog.error(DOMAIN, TAG, 'resize panel failed: %{public}s', error.message);
-    });
+    KeyboardGeometry.applyCurrent(panel, false);
   }
 
   private showPanel(): void {

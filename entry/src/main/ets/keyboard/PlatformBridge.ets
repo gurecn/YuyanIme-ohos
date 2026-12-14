@@ -1,10 +1,9 @@
 import { InputMethodExtensionContext, inputMethod, inputMethodEngine, InputMethodSubtype } from '@kit.IMEKit';
 import { Want } from '@kit.AbilityKit';
 import { BusinessError } from '@kit.BasicServicesKit';
-import { display } from '@kit.ArkUI';
 import { hilog } from '@kit.PerformanceAnalysisKit';
 import { Settings } from '../core/Settings';
-import { EDITOR_STRIP_HEIGHT_VP, PANEL_BASE_HEIGHT_VP } from './PanelMetrics';
+import { KeyboardGeometry } from './KeyboardGeometry';
 
 const DOMAIN: number = 0x3200;
 const TAG: string = 'YYIRime';
@@ -47,20 +46,21 @@ export class PlatformBridge {
     });
   }
 
-  // 编辑态面板比平时高一条编辑条，恢复时按基础高度缩回
+  // 编辑态面板比平时多一条编辑条，恢复时按当前几何缩回
   resizePanel(editing: boolean): void {
     const panel: inputMethodEngine.Panel | undefined = AppStorage.get<inputMethodEngine.Panel>('imePanel');
     if (panel === undefined) {
       return;
     }
-    try {
-      const screen = display.getDefaultDisplaySync();
-      const heightVp: number = PANEL_BASE_HEIGHT_VP + (editing ? EDITOR_STRIP_HEIGHT_VP : 0);
-      panel.resize(screen.width, Math.round(heightVp * screen.densityPixels)).catch((error: BusinessError) => {
-        hilog.error(DOMAIN, TAG, 'resize editor panel failed: %{public}s', error.message);
-      });
-    } catch (error) {
-      hilog.error(DOMAIN, TAG, 'resize editor panel error: %{public}s', `${error}`);
+    KeyboardGeometry.applyCurrent(panel, editing);
+  }
+
+  // 键盘调节拖动中实时应用高度，宽度/水平偏移由页面内容区自行缩进；落盘由页面在抬手/重置/退出时负责
+  applyHeight(height: number, editing: boolean): void {
+    const panel: inputMethodEngine.Panel | undefined = AppStorage.get<inputMethodEngine.Panel>('imePanel');
+    if (panel === undefined) {
+      return;
     }
+    KeyboardGeometry.applyHeight(panel, height, editing);
   }
 }

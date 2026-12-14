@@ -1,7 +1,12 @@
-// 面板高度（vp）：扩展创建面板时按基础高度，键盘页进入常用语编辑时临时加高编辑条
-export const PANEL_BASE_HEIGHT_VP: number = 300;
+// 顶部固定区域（vp）：26vp 拼音预览 + 42vp 候选/工具栏，不随键盘调节缩放
+export const PANEL_HEADER_HEIGHT_VP: number = 68;
+// 按键区高度（vp）上下限，默认值见 Settings.DEFAULT_KEYBOARD_HEIGHT
+export const KEYBOARD_HEIGHT_MIN_VP: number = 150;
+export const KEYBOARD_HEIGHT_MAX_VP: number = 320;
+// 面板宽度下限：不小于可用宽度的 65%，且不小于 300vp
+export const KEYBOARD_WIDTH_MIN_VP: number = 300;
+export const KEYBOARD_WIDTH_MIN_RATIO: number = 0.65;
 export const EDITOR_STRIP_HEIGHT_VP: number = 94;
-
 // 展开候选面板的网格：4 列 5 行，一屏 20 个候选
 export const CANDIDATE_PANEL_COLUMNS: number = 4;
 export const CANDIDATE_PANEL_ROWS: number = 5;

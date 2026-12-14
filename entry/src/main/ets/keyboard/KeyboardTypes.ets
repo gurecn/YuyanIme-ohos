@@ -52,6 +52,7 @@ export class KeyboardCommand {
   static readonly CLIPBOARD: string = 'clipboard';
   static readonly CLEAR_CLIPBOARD: string = 'clearClipboard';
   static readonly MORE_SETTINGS: string = 'moreSettings';
+  static readonly ADJUST: string = 'adjust';
   static readonly RESET: string = 'reset';
   static readonly CANDIDATE_PANEL: string = 'candidatePanel';
 

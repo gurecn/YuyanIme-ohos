@@ -11,6 +11,8 @@ import { BaseKeyboard, TextSink } from '../keyboard/BaseKeyboard';
 import { ClipboardController } from '../keyboard/ClipboardController';
 import { EnglishShift } from '../keyboard/EnglishShift';
 import { GridCatalog } from '../keyboard/GridCatalog';
+import { KeyboardAdjustController } from '../keyboard/KeyboardAdjustController';
+import { KeyboardGeometry } from '../keyboard/KeyboardGeometry';
 import { PlatformBridge } from '../keyboard/PlatformBridge';
 import {
   EditorEditResult,EditorSaveResult,EDITOR_FIELD_CODE,EDITOR_FIELD_CONTENT,ShortcutEditor
@@ -35,6 +37,7 @@ import { NumberPanel } from '../keyboard/ui/NumberPanel';
 import { EmojiPanel, SymbolPanel } from '../keyboard/ui/GridPanels';
 import { ClipboardPanel, LayoutsPanel, SettingsPanel, ShortcutsPanel } from '../keyboard/ui/ToolPanels';
 import { ShortcutEditorBar } from '../keyboard/ui/ShortcutEditorBar';
+import { KeyboardAdjustOverlay } from '../keyboard/ui/KeyboardAdjustOverlay';
 
 const DOMAIN: number = 0x3200;
 const TAG: string = 'YYIRime';
@@ -113,7 +116,15 @@ struct Keyboard {
   @State choiceChars: string[] = [];
   @State choiceIndex: number = 0;
   @State panelWidth: number = 360;
+  @State panelHeight: number = 300;
+  // 窗口固定屏宽，键盘内容区按宽度比例与水平偏移在页面内缩进
+  @State contentWidth: number = 360;
+  @State contentLeft: number = 0;
   @State candidateFontSize: number = Settings.DEFAULT_CANDIDATE_FONT_SIZE;
+  // 键盘调节：页面只保留开关与窗口刷新，几何与拖动状态在 controller
+  @State adjustMode: boolean = false;
+  private adjust: KeyboardAdjustController = new KeyboardAdjustController();
+  private appliedAdjustHeight: number = -1;
   private panelTop: number = 0;
   @StorageProp('rimeReady') @Watch('onEngineReady') rimeReady: boolean = false;
   @StorageProp('yuyanLayout') @Watch('onLayoutChanged') activeLayout: number = -1;
@@ -176,6 +187,7 @@ struct Keyboard {
     this.inputStartHandler = (controller: inputMethodEngine.KeyboardController,
       client: inputMethodEngine.InputClient) => {
       // 新输入会话不继承上一次的草稿重定向，避免把文字吞进面板
+      this.resetKeyboardAdjust();
       this.exitShortcutEditor();
       // 换输入框也不带着展开候选面板，回到键盘再收
       this.closeCandidatePanel();
@@ -213,9 +225,19 @@ struct Keyboard {
     this.keyBubbleOn = Settings.getKeyBubble();
     // 英文是临时态，面板始终按全键渲染，避免与英文 schema 不一致
     this.layoutMode = this.englishMode ? LayoutMode.QWERTY : BaseKeyboard.modeOf(Settings.getLayout());
+    this.syncContentInsets();
     hilog.info(DOMAIN, TAG, 'keyboard layout=%{public}d pageSize=%{public}d',
       this.layoutMode, Settings.getPageSize());
     this.ensureKeyboard();
+  }
+
+  // 宽度比例与水平偏移：窗口全宽，页面内容区按比例缩进
+  private syncContentInsets(): void {
+    const availableWidth: number = Math.max(this.panelWidth, 1);
+    const widthRatio: number = this.adjustMode ? this.adjust.getWidthRatio() : Settings.getKeyboardWidthRatio();
+    const offsetRatio: number = this.adjustMode ? this.adjust.getOffsetRatio() : Settings.getKeyboardOffsetRatio();
+    this.contentWidth = KeyboardGeometry.contentWidthVp(availableWidth, widthRatio);
+    this.contentLeft = KeyboardGeometry.contentLeftVp(availableWidth, widthRatio, offsetRatio);
   }
 
   // 布局/语言变化时清空组合再切换实例，避免九键拼音残留在全键上
@@ -563,7 +585,10 @@ struct Keyboard {
       this.clipboard.clear();
     } else if (command === KeyboardCommand.MORE_SETTINGS) {
       this.bridge.openSettings();
+    } else if (command === KeyboardCommand.ADJUST) {
+      this.enterKeyboardAdjust();
     } else if (command === KeyboardCommand.HIDE) {
+      this.resetKeyboardAdjust();
       this.exitShortcutEditor();
       this.keyboard.hideKeyboard();
     }
@@ -636,13 +661,19 @@ struct Keyboard {
     return this.layoutMode === LayoutMode.STROKE;
   }
 
-  // 子面板的头部换成「返回 + 标题」
+  // 子面板的头部换成「返回 + 标题」；键盘调节也占用这一行
   private showsPanelToolbar(): boolean {
+    if (this.adjustMode) {
+      return true;
+    }
     return !this.shortcutEditing && (this.panelMode === PanelMode.SHORTCUTS ||
       this.panelMode === PanelMode.LAYOUTS || this.panelMode === PanelMode.CLIPBOARD);
   }
 
   private panelTitle(): string {
+    if (this.adjustMode) {
+      return '键盘调节';
+    }
     if (this.panelMode === PanelMode.LAYOUTS) {
       return '键盘选择';
     }
@@ -814,7 +845,6 @@ struct Keyboard {
     setTimeout(() => {
       const caretX: number = this.prefixWidthVp(this.contentPrefix());
       const margin: number = 12;
-      // 首字上屏时 Scroll 才刚挂载，offset 还取不到；此时没有横向溢出，等下次变化再校正
       const current = this.contentScroller.currentOffset();
       if (current === undefined) {
         return;
@@ -915,7 +945,55 @@ struct Keyboard {
     if (width > 0) {
       this.panelWidth = width;
     }
+    const height: number = Number(newArea.height);
+    if (height > 0) {
+      this.panelHeight = height;
+    }
     this.panelTop = Number(newArea.globalPosition.y);
+    this.syncContentInsets();
+  }
+
+  // ---- 键盘调节 ----
+  private enterKeyboardAdjust(): void {
+    if (this.adjustMode) return;
+    this.resetPress();
+    this.exitShortcutEditor();
+    this.closeCandidatePanel();
+    this.adjust.load();
+    this.adjustMode = true;
+    this.appliedAdjustHeight = -1;
+    this.panelHistory = [];
+    this.panelMode = PanelMode.LETTERS;
+    this.applyAdjustGeometry();
+  }
+
+  private exitKeyboardAdjust(): void {
+    if (!this.adjustMode) return;
+    this.adjust.persist();
+    this.adjustMode = false;
+    this.syncContentInsets();
+    this.panelMode = PanelMode.LETTERS;
+  }
+
+  // 新输入会话或隐藏键盘时退出调节，保留已应用并落盘的几何
+  private resetKeyboardAdjust(): void {
+    if (!this.adjustMode) return;
+    this.adjust.persist();
+    this.adjustMode = false;
+    this.syncContentInsets();
+  }
+
+  private applyAdjustGeometry(): void {
+    this.syncContentInsets();
+    const height: number = this.adjust.getHeight();
+    if (height === this.appliedAdjustHeight) return;
+    this.appliedAdjustHeight = height;
+    this.bridge.applyHeight(height, this.shortcutEditing);
+  }
+
+  private resetKeyboardGeometry(): void {
+    this.adjust.reset();
+    this.applyAdjustGeometry();
   }
 
   private handleKeyTouch(keyId: string, label: string, choices: string[], initial: number,
@@ -931,7 +1009,6 @@ struct Keyboard {
     }
   }
 
-  // 气泡锚定在按键上而不是手指位置，避免遮挡手指
   private onKeyDown(keyId: string, label: string, choices: string[], initial: number,
     event: TouchEvent, command: string): void {
     if (event.touches.length === 0) {
@@ -941,11 +1018,11 @@ struct Keyboard {
     const area: Area = event.target.area;
     const keyW: number = Number(area.width);
     if (keyW > 0) {
-      this.pressKeyX = Number(area.globalPosition.x);
+      this.pressKeyX = Number(area.globalPosition.x) - this.contentLeft;
       this.pressKeyY = Number(area.globalPosition.y) - this.panelTop;
       this.pressKeyW = keyW;
     } else {
-      this.pressKeyX = touch.windowX - 24;
+      this.pressKeyX = touch.windowX - this.contentLeft - 24;
       this.pressKeyY = touch.windowY - this.panelTop - 40;
       this.pressKeyW = 48;
     }
@@ -960,7 +1037,7 @@ struct Keyboard {
     this.choiceVisible = false;
     this.bubbleLabel = label;
     const width: number = Math.max(this.pressKeyW + 16, 44);
-    this.bubbleX = this.clamp(this.pressKeyX + (this.pressKeyW - width) / 2, 4, this.panelWidth - width - 4);
+    this.bubbleX = this.clamp(this.pressKeyX + (this.pressKeyW - width) / 2, 4, this.contentWidth - width - 4);
     this.bubbleY = Math.max(2, this.pressKeyY - 58);
     this.bubbleVisible = label.length > 0 && this.keyBubbleOn;
     if (this.pressTimer >= 0) {
@@ -980,7 +1057,7 @@ struct Keyboard {
     this.choiceIndex = this.pressInitial;
     this.choiceVisible = true;
     const width: number = this.pressChoices.length * 34 + 8;
-    this.bubbleX = this.clamp(this.pressKeyX + (this.pressKeyW - width) / 2, 4, this.panelWidth - width - 4);
+    this.bubbleX = this.clamp(this.pressKeyX + (this.pressKeyW - width) / 2, 4, this.contentWidth - width - 4);
     this.bubbleY = Math.max(2, this.pressKeyY - 58);
   }
 
@@ -990,7 +1067,7 @@ struct Keyboard {
     }
     const touch = event.touches[0];
     if (this.pressLong && this.choiceChars.length > 0) {
-      const index: number = Math.floor((touch.windowX - this.bubbleX) / 34);
+      const index: number = Math.floor((touch.windowX - this.contentLeft - this.bubbleX) / 34);
       this.choiceIndex = this.clamp(index, 0, this.choiceChars.length - 1);
       return;
     }
@@ -1083,8 +1160,8 @@ struct Keyboard {
 
   build() {
     Stack({ alignContent: Alignment.TopStart }) {
-      Column() {
-        // 常用语编辑条固定在键盘上方，面板已加高，原键盘按键不会被压缩
+      Stack({ alignContent: Alignment.TopStart }) {
+        Column() {
         if (this.shortcutEditing) {
           ShortcutEditorBar({
             origin: this.editorOrigin,
@@ -1110,7 +1187,6 @@ struct Keyboard {
         // 拼音预览常显，菜单栏位置不随面板切换跳动
         this.previewBar()
         if (this.candidatesExpanded) {
-          // 展开候选面板盖住候选栏与键盘，只留上面的编码预览
           CandidateExpandPanel({
             candidates: this.candidates,
             pinyinList: this.pinyinList,
@@ -1120,7 +1196,6 @@ struct Keyboard {
             onCandidate: (index: number) => this.dispatch(KeyboardCommand.candidate(index)),
             onCandidateLongPress: (index: number) => this.onCandidateLongPress(index),
             onPinyin: (index: number) => this.dispatch(KeyboardCommand.left(index)),
-            // 滚到底后向引擎再取一批（放大引擎页大小），候选才能一路滑下去
             onLoadMore: () => {
               this.keyboard.growCandidatePanel();
               this.syncFromKeyboard();
@@ -1131,8 +1206,7 @@ struct Keyboard {
           })
         } else {
           if (this.showsPanelToolbar()) {
-            // 子面板：拼音栏保持在上，同一个菜单栏槽位换成「返回 + 标题」（常用语右侧带加号）
-            this.panelToolbar(this.panelTitle(), this.panelMode === PanelMode.SHORTCUTS)
+            this.panelToolbar(this.panelTitle(), !this.adjustMode && this.panelMode === PanelMode.SHORTCUTS)
           } else if (this.candidates.length === 0) {
             this.menuBar()
           } else {
@@ -1252,8 +1326,19 @@ struct Keyboard {
       }
       .width('100%')
       .height('100%')
-      // 整块面板再垫一层底色，避免个别子节点透明时透出输入法窗口的黑底
       .backgroundColor(PANEL_BG)
+
+      if (this.adjustMode) {
+        KeyboardAdjustOverlay({
+          panelWidth: this.contentWidth,
+          panelHeight: this.panelHeight,
+          controller: this.adjust,
+          onChange: () => this.applyAdjustGeometry(),
+          onCommit: () => this.adjust.persist(),
+          onReset: () => this.resetKeyboardGeometry(),
+          onDone: () => this.exitKeyboardAdjust()
+        })
+      }
 
       if (this.bubbleVisible) {
         this.charBubble()
@@ -1261,6 +1346,12 @@ struct Keyboard {
       if (this.choiceVisible) {
         this.choiceBubble()
       }
+      }
+      .width(this.contentWidth)
+      .height('100%')
+      .position({ x: this.contentLeft, y: 0 })
+      .backgroundColor(PANEL_BG)
+      .clip(true)
     }
     .width('100%')
     .height('100%')
@@ -1395,7 +1486,13 @@ struct Keyboard {
       .height('100%')
       .padding({ left: 14, right: 12 })
       .alignItems(VerticalAlign.Center)
-      .onClick(() => this.closeGridPanels())
+      .onClick(() => {
+        if (this.adjustMode) {
+          this.exitKeyboardAdjust();
+        } else {
+          this.closeGridPanels();
+        }
+      })
 
       Blank()
 

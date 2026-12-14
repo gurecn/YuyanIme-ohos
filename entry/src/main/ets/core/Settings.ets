@@ -13,6 +13,9 @@ const KEY_KEY_VOLUME_ON: string = 'key_volume_on';
 const KEY_KEY_VOLUME: string = 'key_volume';
 const KEY_KEY_BUBBLE: string = 'key_bubble';
 const KEY_CANDIDATE_FONT_SIZE: string = 'candidate_font_size';
+const KEY_KEYBOARD_HEIGHT: string = 'keyboard_height';
+const KEY_KEYBOARD_WIDTH_RATIO: string = 'keyboard_width_ratio';
+const KEY_KEYBOARD_OFFSET_RATIO: string = 'keyboard_offset_ratio';
 const KEY_CLIPBOARD_COLLECT: string = 'clipboard_collect';
 const KEY_CLIPBOARD_LIMIT: string = 'clipboard_limit';
 const KEY_PRIVACY_AGREED: string = 'privacy_agreed';
@@ -36,6 +39,10 @@ export class Settings {
   // 候选词字号与 iOS 一致：小/偏小/标准/偏大/大 对应 17~21
   static readonly CANDIDATE_FONT_SIZES: number[] = [17, 18, 19, 20, 21];
   static readonly DEFAULT_CANDIDATE_FONT_SIZE: number = 19;
+  // 键盘调节默认几何：按键区 232vp（总高 300vp）、全宽、居中
+  static readonly DEFAULT_KEYBOARD_HEIGHT: number = 232;
+  static readonly DEFAULT_KEYBOARD_WIDTH_RATIO: number = 1;
+  static readonly DEFAULT_KEYBOARD_OFFSET_RATIO: number = 0;
   static readonly DEFAULT_KEY_VOLUME: number = 0.5;
   static readonly CLIPBOARD_LIMIT_MIN: number = 10;
   static readonly CLIPBOARD_LIMIT_MAX: number = 100;
@@ -394,5 +401,35 @@ export class Settings {
 
   static setCandidateFontSize(size: number): void {
     Settings.setValue(KEY_CANDIDATE_FONT_SIZE, `${size}`);
+  }
+
+  // 键盘调节几何：三项一次写入并合并通知，避免拖动结束触发多次刷新
+  static setKeyboardGeometry(height: number, widthRatio: number, offsetRatio: number): void {
+    const heightText: string = `${Math.round(height)}`;
+    const widthText: string = `${Number(widthRatio.toFixed(4))}`;
+    const offsetText: string = `${Number(offsetRatio.toFixed(4))}`;
+    const changed: boolean =
+      Settings.values.get(KEY_KEYBOARD_HEIGHT) !== heightText ||
+      Settings.values.get(KEY_KEYBOARD_WIDTH_RATIO) !== widthText ||
+      Settings.values.get(KEY_KEYBOARD_OFFSET_RATIO) !== offsetText;
+    Settings.values.set(KEY_KEYBOARD_HEIGHT, heightText);
+    Settings.values.set(KEY_KEYBOARD_WIDTH_RATIO, widthText);
+    Settings.values.set(KEY_KEYBOARD_OFFSET_RATIO, offsetText);
+    Settings.writeLocal();
+    if (changed) {
+      Settings.notify();
+    }
+  }
+
+  static getKeyboardHeight(): number {
+    return Settings.getNumber(KEY_KEYBOARD_HEIGHT, Settings.DEFAULT_KEYBOARD_HEIGHT);
+  }
+
+  static getKeyboardWidthRatio(): number {
+    return Settings.getFloat(KEY_KEYBOARD_WIDTH_RATIO, Settings.DEFAULT_KEYBOARD_WIDTH_RATIO);
+  }
+
+  static getKeyboardOffsetRatio(): number {
+    return Settings.getFloat(KEY_KEYBOARD_OFFSET_RATIO, Settings.DEFAULT_KEYBOARD_OFFSET_RATIO);
   }
 }

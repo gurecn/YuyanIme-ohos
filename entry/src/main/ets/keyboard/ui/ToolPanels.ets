@@ -14,19 +14,17 @@ export struct SettingsPanel {
   };
 
   build() {
-    Row() {
+    Flex({ wrap: FlexWrap.Wrap, alignItems: ItemAlign.Start }) {
       this.settingEntry($r('app.media.ic_menu_emoji'), '表情', KeyboardCommand.EMOJI, true)
       this.settingEntry($r('app.media.ic_menu_keyboard'), '键盘选择', KeyboardCommand.LAYOUTS, true)
-      this.settingEntry($r('app.media.ic_menu_clipboard'), '剪贴板', KeyboardCommand.CLIPBOARD,
-        !this.incognito)
-      this.settingEntry($r('app.media.ic_menu_phrases'), '常用语', KeyboardCommand.SHORTCUTS,
-        !this.incognito)
+      this.settingEntry($r('app.media.ic_menu_clipboard'), '剪贴板', KeyboardCommand.CLIPBOARD, !this.incognito)
+      this.settingEntry($r('app.media.ic_menu_phrases'), '常用语', KeyboardCommand.SHORTCUTS, !this.incognito)
       this.settingEntry($r('app.media.ic_menu_setting'), '更多设置', KeyboardCommand.MORE_SETTINGS, true)
+      this.settingEntry($r('app.media.ic_menu_height'), '键盘调节', KeyboardCommand.ADJUST, true)
     }
     .layoutWeight(1)
     .width('100%')
-    .alignItems(VerticalAlign.Top)
-    .padding({ top: 20 })
+    .padding({ top: 12 })
     .backgroundColor('#F5F5F5')
   }
 
@@ -42,7 +40,8 @@ export struct SettingsPanel {
         .fontColor(KEY_COLOR)
         .margin({ top: 8 })
     }
-    .layoutWeight(1)
+    .width('25%')
+    .padding({ top: 12, bottom: 12 })
     .justifyContent(FlexAlign.Center)
     .opacity(enabled ? 1 : 0.4)
     .onClick(() => {
