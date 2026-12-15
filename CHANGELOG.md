@@ -7,7 +7,10 @@
 
 ### 新增
 
-- 键盘扩展兼容系统深色模式：新增 `resources/dark/element/color.json`（与浅色同名 42 个 `kbd_*` 资源色），`keyboard/KeyboardTheme.ets` 改为 `ResourceColor` 常量，键面 / 候选栏 / 符号表情 / 设置面板 / 剪贴板 / 常用语 / 头部与气泡全部随系统浅 / 深色切换，深色调色板对齐 iOS；单色图标用 `fillColor` 着色；`ic_menu_yuyan_normal` / `ic_menu_back` 原为描边 SVG 无法被 `fillColor` 染色，改为填充路径；设置菜单图标补 `fillColor(KEY_COLOR)`；`kb_unlock.png` 换为 `kb_unlock.svg`；主 App 页面仍保持浅色（待提交）
+- 键盘扩展兼容系统深色模式：新增 `resources/dark/element/color.json`（与浅色同名 42 个 `kbd_*` 资源色），`keyboard/KeyboardTheme.ets` 改为 `ResourceColor` 常量，键面 / 候选栏 / 符号表情 / 设置面板 / 剪贴板 / 常用语 / 头部与气泡全部随系统浅 / 深色切换，深色调色板对齐 iOS；单色图标用 `fillColor` 着色；`ic_menu_yuyan_normal` / `ic_menu_back` 原为描边 SVG 无法被 `fillColor` 染色，改为填充路径；设置菜单图标补 `fillColor(KEY_COLOR)`；`kb_unlock.png` 换为 `kb_unlock.svg`（待提交）
+- 主 App 设置页兼容系统深色模式：新增 `core/AppTheme.ets` 与 `base` / `dark` 同名 21 个 `app_*` 资源色（页面底 / 卡片 / 标题 / 次要文字 / 分隔线 / 箭头 / 强调色 / 引导页），设置首页、输入设置、键盘设置、剪贴板、无痕模式、关于、隐私政策、开源协议、隐私同意页、`PageHeader` 与 `KeyboardGuide` 的颜色字面量全部替换；`dark` 的 `start_window_background` 改为 `#1C1C1E`（待提交）
+- 关于页新增「去 AppGallery 评分」入口，经 `UIAbilityContext.openLink` 打开 `https://appgallery.huawei.com/app/detail?id=com.yuyan.pinyin.hm`，失败时 toast 提示（待提交）
+- 关于页新增「开源协议」（端内 `pages/License`）与「源代码」（GitHub）入口（待提交）
 - 键盘内设置新增「键盘调节」：对齐 Android / iOS 的按键区遮罩、四向手柄与居中重置/确认交互，支持高度 150–320vp（默认 232vp 保持总高 300vp）、单边伸缩宽度（下限 `max(300vp, 65% 可用宽度)`、锚定对侧边缘）与水平偏移；高度由 `keyboard/KeyboardGeometry.ets` 经 `adjustPanelRect` 应用到面板窗口（固定态窗口被系统强制屏宽），宽度与水平偏移由页面内容区缩进实现，状态与拖动换算在 `keyboard/KeyboardAdjustController.ets`、遮罩在 `keyboard/ui/KeyboardAdjustOverlay.ets`，进入调节时遮罩下切换为输入键盘、确认/返回退出后停在输入键盘，并持久化到设置文件（待提交）
 - 键盘内设置菜单改为一行四格换行排列，六个入口不再挤在一行（待提交）
 - 全量引入 Android VectorDrawable 转换的 125 个 SVG 图标（`resources/base/media`，沿用 Android 原名）（待提交）
@@ -16,6 +19,8 @@
 
 ### 变更
 
+- 关于页移除「版本信息」区块（头部已显示版本号），按「应用信息（隐私政策、去 AppGallery 评分）+ 开源协议（开源协议、源代码）」两段重排，页脚改为「应用基于 BSD-3 协议开源，可自由分发与修改，但需保留版权声明。」，不再提 SDK（待提交）
+- 设置首页移除「隐私政策」条目与对应分隔线，隐私政策统一从关于页进入（待提交）
 - 笔画送码改大写 `HSPNZX`（含通配 `X`）：`data-v3` 起 `stroke.prism.bin` 由完整 `speller/algebra` 重编（最终 `data-v5` 单通配每码最多一个 `X`，11.04 MB；data-v4 全组合曾为 51.9 MB），prism 只剩大写音节，原先的 `hspnzx` 查不到任何候选；`KeyMaps.STROKE_KEYS` 与 `StrokeKeyboard.ets` 的注释同步，`RimeEngine.ets` 的 `DATA_VERSION` 抬到 `data-v5` 让已装设备按 `RAW_DATA_FILES` 重拷 rawfile，随包换入 14 个 `.bin`（82.48 MiB）（待提交）
 - 候选展开面板「返回」键取消强调色，文字颜色与「重输」一致（待提交）
 - 键盘与设置面板的图标改用 Android 同名 SVG，删除被替换的 `kb_*` PNG；动作色（表情选中、新增常用语）用 `fillColor` 染色，发送键回车图标置白（待提交）

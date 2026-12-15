@@ -3,19 +3,16 @@ import { BusinessError } from '@kit.BasicServicesKit';
 import { hilog } from '@kit.PerformanceAnalysisKit';
 import { PageHeader } from '../components/PageHeader';
 import { Settings } from '../core/Settings';
+import {
+  ARROW_COLOR, CARD_BG, DETAIL_COLOR, DIVIDER_COLOR, MUTED_COLOR, PAGE_BG, TITLE_COLOR
+} from '../core/AppTheme';
 
 const DOMAIN: number = 0x3200;
 const TAG: string = 'YYIRime';
 const REPO_URL: string = 'https://github.com/gurecn/YuyanIme-ohos';
-const PAGE_BG: string = '#F5F5F5';
-const CARD_BG: string = '#FFFFFF';
-const TITLE_COLOR: string = '#131415';
-const VALUE_COLOR: string = '#888888';
-const ARROW_COLOR: string = '#C7C7CC';
-const SECTION_COLOR: string = '#888888';
-const DIVIDER_COLOR: string = '#E5E5E5';
+const RATING_URL: string = 'https://appgallery.huawei.com/app/detail?id=com.yuyan.pinyin.hm';
 
-// 关于页：版本信息、隐私政策、开源协议
+// 关于页：应用信息（隐私政策、评分）与开源协议（协议、源代码）
 @Entry
 @Component
 struct About {
@@ -36,12 +33,20 @@ struct About {
     }
   }
 
-  // 开源仓库与协议全文都在应用外或独立页面，避免在关于页堆放大段文字
+  // 仓库、协议全文与评分页都在应用外或独立页面，避免在关于页堆放大段文字
   private openRepo(): void {
+    this.openExternal(REPO_URL, '无法打开链接');
+  }
+
+  private openRating(): void {
+    this.openExternal(RATING_URL, '无法打开应用市场');
+  }
+
+  private openExternal(url: string, failure: string): void {
     const context = this.getUIContext().getHostContext() as common.UIAbilityContext;
-    context.openLink(REPO_URL).catch((error: BusinessError) => {
-      hilog.error(DOMAIN, TAG, 'open repo failed: %{public}s', error.message);
-      this.showToast('无法打开链接');
+    context.openLink(url).catch((error: BusinessError) => {
+      hilog.error(DOMAIN, TAG, 'open %{public}s failed: %{public}s', url, error.message);
+      this.showToast(failure);
     });
   }
 
@@ -73,19 +78,14 @@ struct About {
         Column() {
           this.appHeader()
 
-          this.sectionTitle('版本信息')
-          Column() {
-            this.infoRow('版本号', this.versionName)
-          }
-          .width('100%')
-          .backgroundColor(CARD_BG)
-
+          this.sectionTitle('应用信息')
           Column() {
             this.linkRow('隐私政策', '', () => this.openPrivacy())
+            this.rowDivider()
+            this.linkRow('去 AppGallery 评分', '', () => this.openRating())
           }
           .width('100%')
           .backgroundColor(CARD_BG)
-          .margin({ top: 10 })
 
           this.sectionTitle('开源协议')
           Column() {
@@ -96,9 +96,9 @@ struct About {
           .width('100%')
           .backgroundColor(CARD_BG)
 
-          Text('应用与 SDK 基于 BSD-3 协议开源，可自由分发与修改，但需保留版权声明。')
+          Text('应用基于 BSD-3 协议开源，可自由分发与修改，但需保留版权声明。')
             .fontSize(12)
-            .fontColor(SECTION_COLOR)
+            .fontColor(MUTED_COLOR)
             .lineHeight(18)
             .width('100%')
             .padding({ left: 16, right: 16, top: 10 })
@@ -129,7 +129,7 @@ struct About {
         .fontColor(TITLE_COLOR)
       Text(`版本 ${this.versionName}`)
         .fontSize(13)
-        .fontColor(VALUE_COLOR)
+        .fontColor(DETAIL_COLOR)
     }
     .width('100%')
     .padding({ top: 36, bottom: 24 })
@@ -139,27 +139,9 @@ struct About {
   sectionTitle(title: string) {
     Text(title)
       .fontSize(12)
-      .fontColor(SECTION_COLOR)
+      .fontColor(MUTED_COLOR)
       .width('100%')
       .padding({ left: 16, top: 16, bottom: 8 })
-  }
-
-  @Builder
-  infoRow(title: string, value: string) {
-    Row() {
-      Text(title)
-        .fontSize(16)
-        .fontColor(TITLE_COLOR)
-      Blank()
-      Text(value)
-        .fontSize(14)
-        .fontColor(VALUE_COLOR)
-        .maxLines(1)
-        .textOverflow({ overflow: TextOverflow.Ellipsis })
-    }
-    .width('100%')
-    .height(54)
-    .padding({ left: 16, right: 16 })
   }
 
   @Builder
@@ -171,7 +153,7 @@ struct About {
       Blank()
       Text(value)
         .fontSize(14)
-        .fontColor(VALUE_COLOR)
+        .fontColor(DETAIL_COLOR)
       Text('›')
         .fontSize(20)
         .fontColor(ARROW_COLOR)

@@ -5,6 +5,90 @@
       "value": "#FFFFFF"
     },
     {
+      "name": "app_page_bg",
+      "value": "#F5F5F5"
+    },
+    {
+      "name": "app_card_bg",
+      "value": "#FFFFFF"
+    },
+    {
+      "name": "app_header_bg",
+      "value": "#FFFFFF"
+    },
+    {
+      "name": "app_title",
+      "value": "#131415"
+    },
+    {
+      "name": "app_detail",
+      "value": "#888888"
+    },
+    {
+      "name": "app_disabled",
+      "value": "#B8B8B8"
+    },
+    {
+      "name": "app_arrow",
+      "value": "#C7C7CC"
+    },
+    {
+      "name": "app_divider",
+      "value": "#E5E5E5"
+    },
+    {
+      "name": "app_accent",
+      "value": "#2891FF"
+    },
+    {
+      "name": "app_track",
+      "value": "#E8E8E8"
+    },
+    {
+      "name": "app_body",
+      "value": "#333333"
+    },
+    {
+      "name": "app_muted",
+      "value": "#888888"
+    },
+    {
+      "name": "app_border",
+      "value": "#D9DCE1"
+    },
+    {
+      "name": "app_on_accent",
+      "value": "#FFFFFF"
+    },
+    {
+      "name": "app_guide_bg",
+      "value": "#FFFFFF"
+    },
+    {
+      "name": "app_guide_card",
+      "value": "#F6F7F9"
+    },
+    {
+      "name": "app_guide_input",
+      "value": "#F2F3F5"
+    },
+    {
+      "name": "app_guide_divider",
+      "value": "#E9E9E9"
+    },
+    {
+      "name": "app_guide_track",
+      "value": "#D9DCE1"
+    },
+    {
+      "name": "app_guide_shadow",
+      "value": "#1A000000"
+    },
+    {
+      "name": "app_close",
+      "value": "#9A9A9A"
+    },
+    {
       "name": "kbd_key_bg",
       "value": "#FFFFFF"
     },

@@ -5,18 +5,13 @@ import { PageHeader } from '../components/PageHeader';
 import { Settings } from '../core/Settings';
 import { Clipboard } from '../core/Clipboard';
 import { PrivacyManager } from '../core/PrivacyMode';
+import {
+  ACCENT_COLOR, CARD_BG, DETAIL_COLOR, DISABLED_COLOR, DIVIDER_COLOR, PAGE_BG, TITLE_COLOR, TRACK_COLOR
+} from '../core/AppTheme';
 
 const DOMAIN: number = 0x3200;
 const TAG: string = 'YYIRime';
 const PERMISSION_PASTEBOARD: Permissions = 'ohos.permission.READ_PASTEBOARD';
-const PAGE_BG: string = '#F5F5F5';
-const CARD_BG: string = '#FFFFFF';
-const TITLE_COLOR: string = '#131415';
-const DISABLED_COLOR: string = '#B8B8B8';
-const SECTION_COLOR: string = '#888888';
-const DIVIDER_COLOR: string = '#E5E5E5';
-const TRACK_COLOR: string = '#E8E8E8';
-const SWITCH_COLOR: string = '#2891FF';
 
 @Entry
 @Component
@@ -151,7 +146,7 @@ struct ClipboardSettings {
           if (this.incognito) {
             Text('无痕模式下剪贴板已禁用，切换到正常或隐私模式后可用')
               .fontSize(12)
-              .fontColor(SECTION_COLOR)
+              .fontColor(DETAIL_COLOR)
               .width('100%')
               .padding({ left: 16, right: 16, top: 12 })
           }
@@ -164,13 +159,13 @@ struct ClipboardSettings {
                   .fontColor(this.incognito ? DISABLED_COLOR : TITLE_COLOR)
                 Text(this.consented ? '开启时申请读取权限，自动收录复制过的文字' : '同意隐私政策后才能开启')
                   .fontSize(12)
-                  .fontColor(SECTION_COLOR)
+                  .fontColor(DETAIL_COLOR)
               }
               .alignItems(HorizontalAlign.Start)
               .layoutWeight(1)
 
               Toggle({ type: ToggleType.Switch, isOn: this.listening })
-                .selectedColor(SWITCH_COLOR)
+                .selectedColor(ACCENT_COLOR)
                 .enabled(!this.incognito && this.consented)
                 .hitTestBehavior(this.consented ? HitTestMode.Default : HitTestMode.None)
                 .onChange((isOn: boolean) => this.onListening(isOn))
@@ -193,14 +188,14 @@ struct ClipboardSettings {
               Blank()
               Text(`${this.limit} 条`)
                 .fontSize(14)
-                .fontColor(SECTION_COLOR)
+                .fontColor(DETAIL_COLOR)
             }
             .width('100%')
             .height(54)
             .padding({ left: 16, right: 16 })
 
             Row({ space: 8 }) {
-              Text(`${Settings.CLIPBOARD_LIMIT_MIN}`).fontSize(12).fontColor(SECTION_COLOR)
+              Text(`${Settings.CLIPBOARD_LIMIT_MIN}`).fontSize(12).fontColor(DETAIL_COLOR)
               Slider({
                 value: this.limit,
                 min: Settings.CLIPBOARD_LIMIT_MIN,
@@ -208,12 +203,12 @@ struct ClipboardSettings {
                 step: 10
               })
                 .layoutWeight(1)
-                .selectedColor(SWITCH_COLOR)
+                .selectedColor(ACCENT_COLOR)
                 .trackColor(TRACK_COLOR)
                 .enabled(this.listening && !this.incognito)
                 .opacity(this.listening && !this.incognito ? 1 : 0.4)
                 .onChange((value: number, mode: SliderChangeMode) => this.onLimitChange(value, mode))
-              Text(`${Settings.CLIPBOARD_LIMIT_MAX}`).fontSize(12).fontColor(SECTION_COLOR)
+              Text(`${Settings.CLIPBOARD_LIMIT_MAX}`).fontSize(12).fontColor(DETAIL_COLOR)
             }
             .width('100%')
             .height(44)
@@ -225,7 +220,7 @@ struct ClipboardSettings {
 
           Text('关闭后不再自动收录，键盘剪贴板面板仍可用系统「粘贴」按钮按需读取。')
             .fontSize(12)
-            .fontColor(SECTION_COLOR)
+            .fontColor(DETAIL_COLOR)
             .lineHeight(18)
             .width('100%')
             .padding({ left: 16, right: 16, top: 10 })

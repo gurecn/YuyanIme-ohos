@@ -2,16 +2,12 @@ import { common } from '@kit.AbilityKit';
 import { BusinessError } from '@kit.BasicServicesKit';
 import { hilog } from '@kit.PerformanceAnalysisKit';
 import { Settings } from '../core/Settings';
+import {
+  ACCENT_COLOR, BODY_COLOR, BORDER_COLOR, CARD_BG, MUTED_COLOR, ON_ACCENT, PAGE_BG, TITLE_COLOR
+} from '../core/AppTheme';
 
 const DOMAIN: number = 0x3200;
 const TAG: string = 'YYIRime';
-const PAGE_BG: string = '#F5F5F5';
-const CARD_BG: string = '#FFFFFF';
-const TITLE_COLOR: string = '#131415';
-const BODY_COLOR: string = '#333333';
-const MUTED_COLOR: string = '#888888';
-const LINK_COLOR: string = '#2891FF';
-const BORDER_COLOR: string = '#D9DCE1';
 
 // 首次启动的隐私政策同意页：未同意前不初始化任何采集能力，剪贴板与权限申请都以这里为门槛
 @Entry
@@ -97,7 +93,7 @@ struct PrivacyConsent {
 
           Text('《语燕输入法隐私政策》')
             .fontSize(14)
-            .fontColor(LINK_COLOR)
+            .fontColor(ACCENT_COLOR)
             .margin({ top: 18, bottom: 24 })
             .onClick(() => this.openPolicy())
         }
@@ -125,7 +121,7 @@ struct PrivacyConsent {
           Text('同意并继续')
             .fontSize(17)
             .fontWeight(FontWeight.Medium)
-            .fontColor('#FFFFFF')
+            .fontColor(ON_ACCENT)
         }
         .layoutWeight(1)
         .height(48)

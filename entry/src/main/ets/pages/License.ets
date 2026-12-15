@@ -1,9 +1,5 @@
 import { PageHeader } from '../components/PageHeader';
-
-const PAGE_BG: string = '#F5F5F5';
-const CARD_BG: string = '#FFFFFF';
-const TITLE_COLOR: string = '#131415';
-const BODY_COLOR: string = '#333333';
+import { BODY_COLOR, CARD_BG, PAGE_BG, TITLE_COLOR } from '../core/AppTheme';
 
 // BSD-3-Clause 协议全文，与仓库 LICENSE 保持一致
 const LICENSE_TEXT: string = 'Copyright (c) 2026, 王莹\n' +

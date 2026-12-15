@@ -1,4 +1,6 @@
-// 设置页统一的顶部标题栏，对齐 iOS 导航栏：白底、标题居中、左侧返回，右侧可选文字按钮
+import { ACCENT_COLOR, HEADER_BG, TITLE_COLOR } from '../core/AppTheme';
+
+// 设置页统一的顶部标题栏：卡片底、标题居中、左侧返回，右侧可选文字按钮
 @Component
 export struct PageHeader {
   title: string = '';
@@ -12,7 +14,7 @@ export struct PageHeader {
       if (this.showBack) {
         Text('‹')
           .fontSize(30)
-          .fontColor('#131415')
+          .fontColor(TITLE_COLOR)
           .width(52)
           .height('100%')
           .textAlign(TextAlign.Center)
@@ -24,7 +26,7 @@ export struct PageHeader {
       Text(this.title)
         .fontSize(17)
         .fontWeight(FontWeight.Medium)
-        .fontColor('#131415')
+        .fontColor(TITLE_COLOR)
         .layoutWeight(1)
         .textAlign(TextAlign.Center)
         .maxLines(1)
@@ -32,7 +34,7 @@ export struct PageHeader {
       if (this.actionText.length > 0) {
         Text(this.actionText)
           .fontSize(16)
-          .fontColor('#2891FF')
+          .fontColor(ACCENT_COLOR)
           .width(52)
           .height('100%')
           .textAlign(TextAlign.Center)
@@ -43,6 +45,6 @@ export struct PageHeader {
     }
     .width('100%')
     .height(52)
-    .backgroundColor('#FFFFFF')
+    .backgroundColor(HEADER_BG)
   }
 }

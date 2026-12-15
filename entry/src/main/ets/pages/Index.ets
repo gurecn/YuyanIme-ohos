@@ -4,14 +4,10 @@ import { hilog } from '@kit.PerformanceAnalysisKit';
 import { PageHeader } from '../components/PageHeader';
 import { KeyboardGuide } from '../components/KeyboardGuide';
 import { Settings } from '../core/Settings';
+import { ARROW_COLOR, CARD_BG, DIVIDER_COLOR, PAGE_BG, TITLE_COLOR } from '../core/AppTheme';
 
 const DOMAIN: number = 0x3200;
 const TAG: string = 'YYIRime';
-const PAGE_BG: string = '#F5F5F5';
-const CARD_BG: string = '#FFFFFF';
-const TITLE_COLOR: string = '#131415';
-const ARROW_COLOR: string = '#C7C7CC';
-const DIVIDER_COLOR: string = '#E5E5E5';
 
 // 主界面与 iOS YYISettingVC 一致：第一组为功能设置，第二组为其他与关于
 @Entry
@@ -55,9 +51,6 @@ struct Index {
 
             Column() {
               this.settingRow('其他', () => this.open('pages/OtherSettings'))
-              this.rowDivider()
-              // 暂不同意时再次进入同意页，保留随时同意的入口
-              this.settingRow('隐私政策', () => this.open(Settings.isPrivacyAgreed() ? 'pages/Privacy' : 'pages/PrivacyConsent'))
               this.rowDivider()
               this.settingRow('关于', () => this.open('pages/About'))
             }

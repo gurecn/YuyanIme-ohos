@@ -1,10 +1,5 @@
 import { PageHeader } from '../components/PageHeader';
-
-const PAGE_BG: string = '#F5F5F5';
-const CARD_BG: string = '#FFFFFF';
-const TITLE_COLOR: string = '#131415';
-const BODY_COLOR: string = '#333333';
-const MUTED_COLOR: string = '#888888';
+import { BODY_COLOR, CARD_BG, MUTED_COLOR, PAGE_BG, TITLE_COLOR } from '../core/AppTheme';
 
 @Entry
 @Component

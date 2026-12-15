@@ -2,20 +2,16 @@ import { common } from '@kit.AbilityKit';
 import { hilog } from '@kit.PerformanceAnalysisKit';
 import { PageHeader } from '../components/PageHeader';
 import { PrivacyManager, PrivacyMode } from '../core/PrivacyMode';
+import {
+  ACCENT_COLOR, CARD_BG, DETAIL_COLOR, DIVIDER_COLOR, MUTED_COLOR, PAGE_BG, TITLE_COLOR
+} from '../core/AppTheme';
 
 const DOMAIN: number = 0x3200;
 const TAG: string = 'YYIRime';
-const PAGE_BG: string = '#F5F5F5';
-const CARD_BG: string = '#FFFFFF';
-const TITLE_COLOR: string = '#131415';
-const DETAIL_COLOR: string = '#888888';
-const SECTION_COLOR: string = '#888888';
-const DIVIDER_COLOR: string = '#E5E5E5';
-const CHECK_COLOR: string = '#2891FF';
 
 const MODES: number[] = [PrivacyMode.Normal, PrivacyMode.Privacy, PrivacyMode.Incognito];
 
-// 三档选择，对齐 iOS YYIPrivacySettingVC：选中即写入档位，键盘进程在下次调起时完成清理
+// 三档选择：选中即写入档位，键盘进程在下次调起时完成清理
 @Entry
 @Component
 struct PrivacyModeSettings {
@@ -67,7 +63,7 @@ struct PrivacyModeSettings {
 
           Text('隐私 会停止自造词与词频学习并清除已有记录；无痕 在此基础上禁用剪贴板与常用语并清除其内容。切换后将在下次调起键盘时生效。')
             .fontSize(12)
-            .fontColor(SECTION_COLOR)
+            .fontColor(MUTED_COLOR)
             .lineHeight(18)
             .width('100%')
             .padding({ left: 16, right: 16, top: 12 })
@@ -103,7 +99,7 @@ struct PrivacyModeSettings {
       if (this.selected === mode) {
         Text('✓')
           .fontSize(18)
-          .fontColor(CHECK_COLOR)
+          .fontColor(ACCENT_COLOR)
           .margin({ left: 8 })
       }
     }

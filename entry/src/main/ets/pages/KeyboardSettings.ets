@@ -1,16 +1,11 @@
 import { common } from '@kit.AbilityKit';
 import { PageHeader } from '../components/PageHeader';
 import { Settings } from '../core/Settings';
+import {
+  ACCENT_COLOR, CARD_BG, DETAIL_COLOR, DIVIDER_COLOR, PAGE_BG, TITLE_COLOR, TRACK_COLOR
+} from '../core/AppTheme';
 
-const PAGE_BG: string = '#F5F5F5';
-const CARD_BG: string = '#FFFFFF';
-const TITLE_COLOR: string = '#131415';
-const SECTION_COLOR: string = '#888888';
-const DIVIDER_COLOR: string = '#E5E5E5';
-const TRACK_COLOR: string = '#E8E8E8';
-const SWITCH_COLOR: string = '#2891FF';
-
-// 键盘设置，条目对齐 iOS YYIKeyboardSetting：按键音量、候选词大小；另加按键气泡开关
+// 键盘设置：按键音量、候选词大小；另加按键气泡开关
 @Entry
 @Component
 struct KeyboardSettings {
@@ -92,7 +87,7 @@ struct KeyboardSettings {
           .fontColor(TITLE_COLOR)
         Blank()
         Toggle({ type: ToggleType.Switch, isOn: this.keyVolumeOn })
-          .selectedColor(SWITCH_COLOR)
+          .selectedColor(ACCENT_COLOR)
           .onChange((isOn: boolean) => this.onKeyVolumeOn(isOn))
       }
       .width('100%')
@@ -102,15 +97,15 @@ struct KeyboardSettings {
       this.rowDivider()
 
       Row({ space: 8 }) {
-        Text('小').fontSize(12).fontColor(SECTION_COLOR)
+        Text('小').fontSize(12).fontColor(DETAIL_COLOR)
         Slider({ value: this.keyVolume, min: 0, max: 1, step: 0.01 })
           .layoutWeight(1)
-          .selectedColor(SWITCH_COLOR)
+          .selectedColor(ACCENT_COLOR)
           .trackColor(TRACK_COLOR)
           .enabled(this.keyVolumeOn)
           .opacity(this.keyVolumeOn ? 1 : 0.4)
           .onChange((value: number, mode: SliderChangeMode) => this.onVolumeChange(value, mode))
-        Text('大').fontSize(12).fontColor(SECTION_COLOR)
+        Text('大').fontSize(12).fontColor(DETAIL_COLOR)
       }
       .width('100%')
       .height(44)
@@ -130,7 +125,7 @@ struct KeyboardSettings {
           .fontColor(TITLE_COLOR)
         Blank()
         Toggle({ type: ToggleType.Switch, isOn: this.keyBubbleOn })
-          .selectedColor(SWITCH_COLOR)
+          .selectedColor(ACCENT_COLOR)
           .onChange((isOn: boolean) => this.onKeyBubbleOn(isOn))
       }
       .width('100%')
@@ -152,7 +147,7 @@ struct KeyboardSettings {
         Blank()
         Text(this.fontSizeTitles[this.fontSizeIndex])
           .fontSize(14)
-          .fontColor(SECTION_COLOR)
+          .fontColor(DETAIL_COLOR)
       }
       .width('100%')
       .height(54)
@@ -161,7 +156,7 @@ struct KeyboardSettings {
       this.rowDivider()
 
       Row({ space: 8 }) {
-        Text('小').fontSize(12).fontColor(SECTION_COLOR)
+        Text('小').fontSize(12).fontColor(DETAIL_COLOR)
         Slider({
           value: this.fontSizeIndex,
           min: 0,
@@ -169,16 +164,16 @@ struct KeyboardSettings {
           step: 1
         })
           .layoutWeight(1)
-          .selectedColor(SWITCH_COLOR)
+          .selectedColor(ACCENT_COLOR)
           .trackColor(TRACK_COLOR)
           .onChange((value: number, mode: SliderChangeMode) => this.onFontSizeChange(value, mode))
-        Text('大').fontSize(12).fontColor(SECTION_COLOR)
+        Text('大').fontSize(12).fontColor(DETAIL_COLOR)
       }
       .width('100%')
       .height(44)
       .padding({ left: 16, right: 16 })
 
-      // 与 iOS 一致：用「语燕」预览当前候选词字号
+      // 用「语燕」预览当前候选词字号
       Text('语燕')
         .fontSize(this.fontSizes[this.fontSizeIndex])
         .fontColor(TITLE_COLOR)

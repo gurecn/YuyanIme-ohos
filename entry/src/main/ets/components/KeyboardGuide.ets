@@ -2,12 +2,16 @@ import { common } from '@kit.AbilityKit';
 import { KeyboardAvoidMode } from '@kit.ArkUI';
 import { hilog } from '@kit.PerformanceAnalysisKit';
 import { GuideMode, ImeGuide } from '../core/ImeGuide';
+import {
+  ACCENT_COLOR, CLOSE_COLOR, GUIDE_BG, GUIDE_CARD, GUIDE_DIVIDER, GUIDE_INPUT, GUIDE_SHADOW, GUIDE_TRACK,
+  MUTED_COLOR, ON_ACCENT, TITLE_COLOR
+} from '../core/AppTheme';
 
 const DOMAIN: number = 0x3200;
 const TAG: string = 'YYIRime';
 const GUIDE_INPUT_ID: string = 'yuyan_guide_input';
 
-// 参考 iOS YYIKeyboardGuideVC：未启用时引导去系统设置开启，启用后引导切换到语燕输入法
+// 未启用时引导去系统设置开启，启用后引导切换到语燕输入法
 @Component
 export struct KeyboardGuide {
   @StorageLink('appForegroundTick') @Watch('onForegroundTick') private foregroundTick: number = 0;
@@ -156,7 +160,7 @@ export struct KeyboardGuide {
       Blank()
       Text('✕')
         .fontSize(20)
-        .fontColor('#9A9A9A')
+        .fontColor(CLOSE_COLOR)
         .width(44)
         .height(44)
         .textAlign(TextAlign.Center)
@@ -174,11 +178,11 @@ export struct KeyboardGuide {
         Text('启用语燕输入法')
           .fontSize(24)
           .fontWeight(FontWeight.Medium)
-          .fontColor('#131415')
+          .fontColor(TITLE_COLOR)
           .margin({ top: 24 })
         Text('在系统设置的「输入法」中开启语燕输入法，开启后即可在键盘中选择使用')
           .fontSize(14)
-          .fontColor('#888888')
+          .fontColor(MUTED_COLOR)
           .textAlign(TextAlign.Center)
           .lineHeight(22)
           .margin({ top: 12, left: 32, right: 32 })
@@ -194,7 +198,7 @@ export struct KeyboardGuide {
     }
     .width('100%')
     .height('100%')
-    .backgroundColor('#FFFFFF')
+    .backgroundColor(GUIDE_BG)
   }
 
   @Builder
@@ -209,10 +213,10 @@ export struct KeyboardGuide {
         Text('语燕输入法')
           .fontSize(16)
           .fontWeight(FontWeight.Medium)
-          .fontColor('#131415')
+          .fontColor(TITLE_COLOR)
         Text('系统输入法')
           .fontSize(12)
-          .fontColor('#888888')
+          .fontColor(MUTED_COLOR)
       }
       .alignItems(HorizontalAlign.Start)
       .margin({ left: 12 })
@@ -222,12 +226,12 @@ export struct KeyboardGuide {
           .width(46)
           .height(26)
           .borderRadius(13)
-          .backgroundColor('#2891FF')
+          .backgroundColor(ACCENT_COLOR)
         Row()
           .width(22)
           .height(22)
           .borderRadius(11)
-          .backgroundColor('#FFFFFF')
+          .backgroundColor(ON_ACCENT)
           .margin({ right: 2 })
       }
       .width(46)
@@ -235,7 +239,7 @@ export struct KeyboardGuide {
     }
     .width('82%')
     .padding({ left: 16, right: 16, top: 16, bottom: 16 })
-    .backgroundColor('#F6F7F9')
+    .backgroundColor(GUIDE_CARD)
     .borderRadius(18)
     .margin({ top: 36 })
   }
@@ -248,11 +252,11 @@ export struct KeyboardGuide {
         Text('切换到语燕输入法')
           .fontSize(24)
           .fontWeight(FontWeight.Medium)
-          .fontColor('#131415')
+          .fontColor(TITLE_COLOR)
           .margin({ top: 8 })
         Text('点击键盘上的切换按钮，在列表中选择「语燕输入法」')
           .fontSize(14)
-          .fontColor('#888888')
+          .fontColor(MUTED_COLOR)
           .textAlign(TextAlign.Center)
           .lineHeight(22)
           .margin({ top: 12, left: 24, right: 24 })
@@ -263,7 +267,9 @@ export struct KeyboardGuide {
           .id(GUIDE_INPUT_ID)
           .height(46)
           .borderRadius(12)
-          .backgroundColor('#F2F3F5')
+          .backgroundColor(GUIDE_INPUT)
+          .fontColor(TITLE_COLOR)
+          .placeholderColor(MUTED_COLOR)
           .fontSize(15)
           .margin({ top: 14, bottom: 12 })
           .onFocus(() => {
@@ -276,23 +282,23 @@ export struct KeyboardGuide {
     }
     .width('100%')
     .height('100%')
-    .backgroundColor('#FFFFFF')
+    .backgroundColor(GUIDE_BG)
   }
 
   @Builder
   switchCard() {
     Column() {
       this.switchRow('简体拼音', false)
-      Divider().strokeWidth(0.5).color('#E9E9E9')
+      Divider().strokeWidth(0.5).color(GUIDE_DIVIDER)
       this.switchRow('English (US)', false)
-      Divider().strokeWidth(0.5).color('#E9E9E9')
+      Divider().strokeWidth(0.5).color(GUIDE_DIVIDER)
       this.switchRow('语燕输入法', true)
     }
     .width(230)
     .borderRadius(12)
     .clip(true)
-    .backgroundColor('#FFFFFF')
-    .shadow({ radius: 18, color: '#1A000000', offsetY: 8 })
+    .backgroundColor(GUIDE_BG)
+    .shadow({ radius: 18, color: GUIDE_SHADOW, offsetY: 8 })
     .margin({ top: 28 })
   }
 
@@ -301,12 +307,12 @@ export struct KeyboardGuide {
     Row() {
       Text(label)
         .fontSize(15)
-        .fontColor(active ? '#FFFFFF' : '#131415')
+        .fontColor(active ? ON_ACCENT : TITLE_COLOR)
     }
     .width('100%')
     .height(44)
     .justifyContent(FlexAlign.Center)
-    .backgroundColor(active ? '#2891FF' : '#FFFFFF')
+    .backgroundColor(active ? ACCENT_COLOR : GUIDE_BG)
   }
 
   @Builder
@@ -314,10 +320,10 @@ export struct KeyboardGuide {
     Row() {
       Text('点击键盘上的切换按钮')
         .fontSize(13)
-        .fontColor('#FFFFFF')
+        .fontColor(ON_ACCENT)
     }
     .padding({ left: 16, right: 16, top: 9, bottom: 9 })
-    .backgroundColor('#2891FF')
+    .backgroundColor(ACCENT_COLOR)
     .borderRadius(18)
     .translate({ y: this.tipUp ? 0 : 6 })
     .animation({ duration: 600, curve: Curve.EaseInOut })
@@ -331,11 +337,11 @@ export struct KeyboardGuide {
         Text('开启完整体验模式')
           .fontSize(24)
           .fontWeight(FontWeight.Medium)
-          .fontColor('#131415')
+          .fontColor(TITLE_COLOR)
           .margin({ top: 24 })
         Text('语燕输入法当前为「基础模式」。系统在基础模式下不允许第三方输入法弹出键盘，请在设置中开启「完整体验模式」后再使用')
           .fontSize(14)
-          .fontColor('#888888')
+          .fontColor(MUTED_COLOR)
           .textAlign(TextAlign.Center)
           .lineHeight(22)
           .margin({ top: 12, left: 28, right: 28 })
@@ -345,7 +351,7 @@ export struct KeyboardGuide {
           this.guideButton('去设置', () => this.openSettings())
           Text('设置 › 输入法 › 语燕输入法 › 开启完整体验模式')
             .fontSize(12)
-            .fontColor('#9A9A9A')
+            .fontColor(CLOSE_COLOR)
             .margin({ top: 14 })
         }
         .margin({ bottom: 40 })
@@ -355,7 +361,7 @@ export struct KeyboardGuide {
     }
     .width('100%')
     .height('100%')
-    .backgroundColor('#FFFFFF')
+    .backgroundColor(GUIDE_BG)
   }
 
   @Builder
@@ -370,10 +376,10 @@ export struct KeyboardGuide {
         Text('语燕输入法')
           .fontSize(16)
           .fontWeight(FontWeight.Medium)
-          .fontColor('#131415')
+          .fontColor(TITLE_COLOR)
         Text('完整体验模式')
           .fontSize(12)
-          .fontColor('#888888')
+          .fontColor(MUTED_COLOR)
       }
       .alignItems(HorizontalAlign.Start)
       .margin({ left: 12 })
@@ -383,12 +389,12 @@ export struct KeyboardGuide {
           .width(46)
           .height(26)
           .borderRadius(13)
-          .backgroundColor('#D9DCE1')
+          .backgroundColor(GUIDE_TRACK)
         Row()
           .width(22)
           .height(22)
           .borderRadius(11)
-          .backgroundColor('#FFFFFF')
+          .backgroundColor(ON_ACCENT)
           .margin({ left: 2 })
       }
       .width(46)
@@ -396,7 +402,7 @@ export struct KeyboardGuide {
     }
     .width('82%')
     .padding({ left: 16, right: 16, top: 16, bottom: 16 })
-    .backgroundColor('#F6F7F9')
+    .backgroundColor(GUIDE_CARD)
     .borderRadius(18)
     .margin({ top: 36 })
   }
@@ -407,13 +413,13 @@ export struct KeyboardGuide {
       Text(text)
         .fontSize(17)
         .fontWeight(FontWeight.Medium)
-        .fontColor('#FFFFFF')
+        .fontColor(ON_ACCENT)
     }
     .width('72%')
     .height(48)
     .justifyContent(FlexAlign.Center)
     .borderRadius(24)
-    .linearGradient({ angle: 90, colors: [['#2869FF', 0.0], ['#2891FF', 1.0]] })
+    .linearGradient({ angle: 90, colors: [['#2869FF', 0.0], [ACCENT_COLOR, 1.0]] })
     .onClick(action)
   }
 }

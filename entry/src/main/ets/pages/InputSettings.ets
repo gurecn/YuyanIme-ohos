@@ -1,17 +1,12 @@
 import { common } from '@kit.AbilityKit';
 import { PageHeader } from '../components/PageHeader';
 import { Settings } from '../core/Settings';
+import {
+  ACCENT_COLOR, ARROW_COLOR, CARD_BG, DETAIL_COLOR, DISABLED_COLOR, DIVIDER_COLOR, MUTED_COLOR,
+  PAGE_BG, TITLE_COLOR
+} from '../core/AppTheme';
 
-const PAGE_BG: string = '#F5F5F5';
-const CARD_BG: string = '#FFFFFF';
-const TITLE_COLOR: string = '#131415';
-const DISABLED_COLOR: string = '#B8B8B8';
-const SECTION_COLOR: string = '#888888';
-const DIVIDER_COLOR: string = '#E5E5E5';
-const ARROW_COLOR: string = '#C7C7CC';
-const SWITCH_COLOR: string = '#2891FF';
-
-// 输入设置，条目对齐 iOS YYIInputSettingVC：繁体输出、中文联想、空格选择联想、双拼方案与提示、自动首字母大写、候选词 Emoji
+// 输入设置：繁体输出、中文联想、空格选择联想、双拼方案与提示、自动首字母大写、候选词 Emoji
 @Entry
 @Component
 struct InputSettings {
@@ -34,7 +29,7 @@ struct InputSettings {
     this.showEmoji = Settings.getShowEmoji();
   }
 
-  // 双拼方案的候选项，顺序与 iOS 一致
+  // 双拼方案的候选项
   private schemaMenu(): MenuElement[] {
     return Settings.DOUBLE_SCHEMAS.map((schema: string): MenuElement => {
       return {
@@ -47,7 +42,7 @@ struct InputSettings {
   private onChineseThink(isOn: boolean): void {
     this.chineseThink = isOn;
     Settings.setChineseThink(isOn);
-    // 与 iOS 一致：关闭中文联想后，空格选择联想无从生效，一并关闭
+    // 关闭中文联想后，空格选择联想无从生效，一并关闭
     if (!isOn && this.spaceThink) {
       this.spaceThink = false;
       Settings.setSpaceThink(false);
@@ -149,12 +144,12 @@ struct InputSettings {
   sectionTitle(title: string) {
     Text(title)
       .fontSize(12)
-      .fontColor(SECTION_COLOR)
+      .fontColor(MUTED_COLOR)
       .width('100%')
       .padding({ left: 16, top: 16, bottom: 8 })
   }
 
-  // iOS 用动作面板选方案，这里用 bindMenu 弹同一份清单
+  // 用 bindMenu 弹同一份清单
   @Builder
   doubleSchemaRow() {
     Row() {
@@ -164,7 +159,7 @@ struct InputSettings {
       Blank()
       Text(Settings.doublePinyinDisplayName(this.doubleSchema))
         .fontSize(15)
-        .fontColor(SECTION_COLOR)
+        .fontColor(DETAIL_COLOR)
       Text('›')
         .fontSize(20)
         .fontColor(ARROW_COLOR)
@@ -184,7 +179,7 @@ struct InputSettings {
         .fontColor(enabled ? TITLE_COLOR : DISABLED_COLOR)
       Blank()
       Toggle({ type: ToggleType.Switch, isOn: isOn })
-        .selectedColor(SWITCH_COLOR)
+        .selectedColor(ACCENT_COLOR)
         .enabled(enabled)
         .onChange((value: boolean) => onChange(value))
     }

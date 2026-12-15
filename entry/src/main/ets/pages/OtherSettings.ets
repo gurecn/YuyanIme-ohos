@@ -3,14 +3,10 @@ import { BusinessError } from '@kit.BasicServicesKit';
 import { hilog } from '@kit.PerformanceAnalysisKit';
 import { PageHeader } from '../components/PageHeader';
 import { PrivacyManager } from '../core/PrivacyMode';
+import { ARROW_COLOR, CARD_BG, DETAIL_COLOR, PAGE_BG, TITLE_COLOR } from '../core/AppTheme';
 
 const DOMAIN: number = 0x3200;
 const TAG: string = 'YYIRime';
-const PAGE_BG: string = '#F5F5F5';
-const CARD_BG: string = '#FFFFFF';
-const TITLE_COLOR: string = '#131415';
-const DETAIL_COLOR: string = '#888888';
-const ARROW_COLOR: string = '#C7C7CC';
 
 @Entry
 @Component
