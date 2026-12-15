@@ -38,8 +38,8 @@ export class Settings {
   // 双拼方案 id 与 iOS / Android 同名，rime 方案即 double_pinyin_<id>
   static readonly DOUBLE_SCHEMAS: string[] = ['flypy', 'natural', 'abc', 'mspy', 'sogou', 'ziguang'];
   static readonly DEFAULT_DOUBLE_SCHEMA: string = 'flypy';
-  // 候选词字号与 iOS 一致：小/偏小/标准/偏大/大 对应 17~21
-  static readonly CANDIDATE_FONT_SIZES: number[] = [17, 18, 19, 20, 21];
+  // 候选词字号与 iOS 一致：小/偏小/标准/偏大/大 对应 14/16/19/24/32
+  static readonly CANDIDATE_FONT_SIZES: number[] = [14, 16, 19, 24, 32];
   static readonly DEFAULT_CANDIDATE_FONT_SIZE: number = 19;
   // 键盘调节默认几何：按键区 232vp（总高 300vp）、全宽、居中
   static readonly DEFAULT_KEYBOARD_HEIGHT: number = 232;
