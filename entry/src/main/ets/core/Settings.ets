@@ -16,6 +16,8 @@ const KEY_CANDIDATE_FONT_SIZE: string = 'candidate_font_size';
 const KEY_KEYBOARD_HEIGHT: string = 'keyboard_height';
 const KEY_KEYBOARD_WIDTH_RATIO: string = 'keyboard_width_ratio';
 const KEY_KEYBOARD_OFFSET_RATIO: string = 'keyboard_offset_ratio';
+const KEY_SPACE_SWIPE_MOVE_CURSOR: string = 'space_swipe_move_cursor';
+const KEY_SWIPE_MOVE_CURSOR_SPEED: string = 'swipe_move_cursor_speed';
 const KEY_CLIPBOARD_COLLECT: string = 'clipboard_collect';
 const KEY_CLIPBOARD_LIMIT: string = 'clipboard_limit';
 const KEY_PRIVACY_AGREED: string = 'privacy_agreed';
@@ -44,6 +46,9 @@ export class Settings {
   static readonly DEFAULT_KEYBOARD_WIDTH_RATIO: number = 1;
   static readonly DEFAULT_KEYBOARD_OFFSET_RATIO: number = 0;
   static readonly DEFAULT_KEY_VOLUME: number = 0.5;
+  static readonly DEFAULT_SWIPE_MOVE_CURSOR_SPEED: number = 10;
+  static readonly SWIPE_MOVE_CURSOR_SPEED_MIN: number = 1;
+  static readonly SWIPE_MOVE_CURSOR_SPEED_MAX: number = 50;
   static readonly CLIPBOARD_LIMIT_MIN: number = 10;
   static readonly CLIPBOARD_LIMIT_MAX: number = 100;
   static readonly DEFAULT_CLIPBOARD_LIMIT: number = 50;
@@ -431,5 +436,30 @@ export class Settings {
 
   static getKeyboardOffsetRatio(): number {
     return Settings.getFloat(KEY_KEYBOARD_OFFSET_RATIO, Settings.DEFAULT_KEYBOARD_OFFSET_RATIO);
+  }
+
+  // 滑动空格键移动光标，默认开启
+  static getSpaceSwipeMoveCursor(): boolean {
+    return Settings.getFlagOr(KEY_SPACE_SWIPE_MOVE_CURSOR, true);
+  }
+
+  static setSpaceSwipeMoveCursor(enabled: boolean): void {
+    Settings.setValue(KEY_SPACE_SWIPE_MOVE_CURSOR, enabled ? '1' : '0');
+  }
+
+  // 触发移动光标所需距离（vp），有效范围 1~50，越界值回落到默认 10
+  static getSwipeMoveCursorSpeed(): number {
+    const speed: number = Settings.getNumber(KEY_SWIPE_MOVE_CURSOR_SPEED,
+      Settings.DEFAULT_SWIPE_MOVE_CURSOR_SPEED);
+    if (speed < Settings.SWIPE_MOVE_CURSOR_SPEED_MIN || speed > Settings.SWIPE_MOVE_CURSOR_SPEED_MAX) {
+      return Settings.DEFAULT_SWIPE_MOVE_CURSOR_SPEED;
+    }
+    return speed;
+  }
+
+  static setSwipeMoveCursorSpeed(speed: number): void {
+    const clamped: number = Math.max(Settings.SWIPE_MOVE_CURSOR_SPEED_MIN,
+      Math.min(Settings.SWIPE_MOVE_CURSOR_SPEED_MAX, Math.round(speed)));
+    Settings.setValue(KEY_SWIPE_MOVE_CURSOR_SPEED, `${clamped}`);
   }
 }

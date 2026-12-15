@@ -22,8 +22,8 @@ export struct SettingsPanel {
       this.settingEntry($r('app.media.ic_menu_keyboard'), '键盘选择', KeyboardCommand.LAYOUTS, true)
       this.settingEntry($r('app.media.ic_menu_clipboard'), '剪贴板', KeyboardCommand.CLIPBOARD, !this.incognito)
       this.settingEntry($r('app.media.ic_menu_phrases'), '常用语', KeyboardCommand.SHORTCUTS, !this.incognito)
-      this.settingEntry($r('app.media.ic_menu_setting'), '更多设置', KeyboardCommand.MORE_SETTINGS, true)
       this.settingEntry($r('app.media.ic_menu_height'), '键盘调节', KeyboardCommand.ADJUST, true)
+      this.settingEntry($r('app.media.ic_menu_setting'), '更多设置', KeyboardCommand.MORE_SETTINGS, true)
     }
     .layoutWeight(1)
     .width('100%')

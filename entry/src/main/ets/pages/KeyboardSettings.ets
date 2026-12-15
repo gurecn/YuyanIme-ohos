@@ -13,6 +13,8 @@ struct KeyboardSettings {
   @State keyVolume: number = Settings.DEFAULT_KEY_VOLUME;
   @State keyBubbleOn: boolean = true;
   @State fontSizeIndex: number = 2;
+  @State spaceSwipeMoveCursor: boolean = true;
+  @State swipeMoveCursorSpeed: number = Settings.DEFAULT_SWIPE_MOVE_CURSOR_SPEED;
 
   private fontSizes: number[] = Settings.CANDIDATE_FONT_SIZES;
   private fontSizeTitles: string[] = ['小', '偏小', '标准', '偏大', '大'];
@@ -22,6 +24,8 @@ struct KeyboardSettings {
     this.keyVolumeOn = Settings.isKeyVolumeOn();
     this.keyVolume = Settings.getKeyVolume();
     this.keyBubbleOn = Settings.getKeyBubble();
+    this.spaceSwipeMoveCursor = Settings.getSpaceSwipeMoveCursor();
+    this.swipeMoveCursorSpeed = Settings.getSwipeMoveCursorSpeed();
     const index: number = this.fontSizes.indexOf(Settings.getCandidateFontSize());
     this.fontSizeIndex = index >= 0 ? index : this.fontSizes.indexOf(Settings.DEFAULT_CANDIDATE_FONT_SIZE);
   }
@@ -35,6 +39,7 @@ struct KeyboardSettings {
           this.volumeBlock()
           this.bubbleBlock()
           this.fontSizeBlock()
+          this.cursorBlock()
         }
         .width('100%')
         .padding({ bottom: 24 })
@@ -56,6 +61,20 @@ struct KeyboardSettings {
   private onKeyBubbleOn(isOn: boolean): void {
     this.keyBubbleOn = isOn;
     Settings.setKeyBubble(isOn);
+  }
+
+  private onSpaceSwipeMoveCursor(isOn: boolean): void {
+    this.spaceSwipeMoveCursor = isOn;
+    Settings.setSpaceSwipeMoveCursor(isOn);
+  }
+
+  private onSwipeMoveCursorSpeed(value: number, mode: SliderChangeMode): void {
+    const speed: number = this.clamp(Math.round(value), Settings.SWIPE_MOVE_CURSOR_SPEED_MIN,
+      Settings.SWIPE_MOVE_CURSOR_SPEED_MAX);
+    this.swipeMoveCursorSpeed = speed;
+    if (mode === SliderChangeMode.End || mode === SliderChangeMode.Click) {
+      Settings.setSwipeMoveCursorSpeed(speed);
+    }
   }
 
   // 拖动过程中只更新界面，松手后再落盘，避免频繁写文件
@@ -180,6 +199,63 @@ struct KeyboardSettings {
         .width('100%')
         .height(56)
         .textAlign(TextAlign.Center)
+    }
+    .width('100%')
+    .backgroundColor(CARD_BG)
+    .margin({ top: 10 })
+  }
+
+  @Builder
+  cursorBlock() {
+    Column() {
+      Row() {
+        Text('滑动空格键移动光标')
+          .fontSize(16)
+          .fontColor(TITLE_COLOR)
+        Blank()
+        Toggle({ type: ToggleType.Switch, isOn: this.spaceSwipeMoveCursor })
+          .selectedColor(ACCENT_COLOR)
+          .onChange((isOn: boolean) => this.onSpaceSwipeMoveCursor(isOn))
+      }
+      .width('100%')
+      .height(54)
+      .padding({ left: 16, right: 16 })
+
+      this.rowDivider()
+
+      Row() {
+        Text('触发移动光标所需距离')
+          .fontSize(16)
+          .fontColor(TITLE_COLOR)
+        Blank()
+        Text(`${this.swipeMoveCursorSpeed}`)
+          .fontSize(14)
+          .fontColor(DETAIL_COLOR)
+      }
+      .width('100%')
+      .height(48)
+      .padding({ left: 16, right: 16 })
+      .opacity(this.spaceSwipeMoveCursor ? 1 : 0.4)
+
+      Row({ space: 8 }) {
+        Text('小').fontSize(12).fontColor(DETAIL_COLOR)
+        Slider({
+          value: this.swipeMoveCursorSpeed,
+          min: Settings.SWIPE_MOVE_CURSOR_SPEED_MIN,
+          max: Settings.SWIPE_MOVE_CURSOR_SPEED_MAX,
+          step: 1
+        })
+          .layoutWeight(1)
+          .selectedColor(ACCENT_COLOR)
+          .trackColor(TRACK_COLOR)
+          .enabled(this.spaceSwipeMoveCursor)
+          .opacity(this.spaceSwipeMoveCursor ? 1 : 0.4)
+          .onChange((value: number, mode: SliderChangeMode) => this.onSwipeMoveCursorSpeed(value, mode))
+        Text('大').fontSize(12).fontColor(DETAIL_COLOR)
+      }
+      .width('100%')
+      .height(44)
+      .padding({ left: 16, right: 16 })
     }
     .width('100%')
     .backgroundColor(CARD_BG)

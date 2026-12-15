@@ -265,6 +265,24 @@ export abstract class BaseKeyboard {
     }
   }
 
+  // 光标左右移动一个字符：键盘内编辑（常用语草稿）没有编辑器光标接口，直接忽略
+  moveCursor(dir: number): void {
+    if (this.sink !== undefined) {
+      return;
+    }
+    const client = this.inputClient();
+    if (client === undefined) {
+      return;
+    }
+    try {
+      client.moveCursorSync(dir < 0
+        ? inputMethodEngine.Direction.CURSOR_LEFT
+        : inputMethodEngine.Direction.CURSOR_RIGHT);
+    } catch (error) {
+      hilog.error(DOMAIN, TAG, 'move cursor failed: %{public}s', `${error}`);
+    }
+  }
+
   insertRaw(text: string): void {
     try {
       if (this.composition.length > 0) {

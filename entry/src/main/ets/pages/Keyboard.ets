@@ -14,6 +14,7 @@ import { GridCatalog } from '../keyboard/GridCatalog';
 import { KeyboardAdjustController } from '../keyboard/KeyboardAdjustController';
 import { KeyboardGeometry } from '../keyboard/KeyboardGeometry';
 import { PlatformBridge } from '../keyboard/PlatformBridge';
+import { SpaceCursorGesture } from '../keyboard/SpaceCursorGesture';
 import {
   EditorEditResult,EditorSaveResult,EDITOR_FIELD_CODE,EDITOR_FIELD_CONTENT,ShortcutEditor
 } from '../keyboard/ShortcutEditor';
@@ -127,6 +128,9 @@ struct Keyboard {
   // 键盘调节：页面只保留开关与窗口刷新，几何与拖动状态在 controller
   @State adjustMode: boolean = false;
   private adjust: KeyboardAdjustController = new KeyboardAdjustController();
+  private spaceCursor: SpaceCursorGesture = new SpaceCursorGesture((dir: number) => {
+    this.keyboard.moveCursor(dir);
+  });
   private appliedAdjustHeight: number = -1;
   private panelTop: number = 0;
   @StorageProp('rimeReady') @Watch('onEngineReady') rimeReady: boolean = false;
@@ -215,6 +219,7 @@ struct Keyboard {
       this.pressTimer = -1;
     }
     this.stopDeleteRepeat();
+    this.spaceCursor.cancel();
     this.clipboard.stopWatch();
   }
 
@@ -226,6 +231,7 @@ struct Keyboard {
     this.clipboard.refreshPermission();
     this.candidateFontSize = Settings.getCandidateFontSize();
     this.keyBubbleOn = Settings.getKeyBubble();
+    this.spaceCursor.configure(Settings.getSpaceSwipeMoveCursor(), Settings.getSwipeMoveCursorSpeed());
     // 英文是临时态，面板始终按全键渲染，避免与英文 schema 不一致
     this.layoutMode = this.englishMode ? LayoutMode.QWERTY : BaseKeyboard.modeOf(Settings.getLayout());
     this.syncContentInsets();
@@ -1047,6 +1053,21 @@ struct Keyboard {
       clearTimeout(this.pressTimer);
     }
     this.pressTimer = setTimeout(() => this.startChoice(keyId), 350);
+    if (keyId === 'space') {
+      this.spaceCursor.begin(touch.windowX - this.contentLeft, touch.windowY - this.panelTop);
+    }
+  }
+
+  private onSpaceSwipeEngage(): void {
+    if (this.pressTimer >= 0) {
+      clearTimeout(this.pressTimer);
+      this.pressTimer = -1;
+    }
+    this.pressLong = false;
+    this.pressMoved = true;
+    this.bubbleVisible = false;
+    this.choiceVisible = false;
+    this.choiceChars = [];
   }
 
   private startChoice(keyId: string): void {
@@ -1069,6 +1090,13 @@ struct Keyboard {
       return;
     }
     const touch = event.touches[0];
+    if (this.pressedKey === 'space' && this.spaceCursor.isEnabled()) {
+      const handled: boolean = this.spaceCursor.move(touch.windowX - this.contentLeft,
+        touch.windowY - this.panelTop, this.contentWidth, () => this.onSpaceSwipeEngage());
+      if (handled) {
+        return;
+      }
+    }
     if (this.pressLong && this.choiceChars.length > 0) {
       const index: number = Math.floor((touch.windowX - this.contentLeft - this.bubbleX) / 34);
       this.choiceIndex = this.clamp(index, 0, this.choiceChars.length - 1);
@@ -1086,12 +1114,14 @@ struct Keyboard {
       clearTimeout(this.pressTimer);
       this.pressTimer = -1;
     }
+    const swiped: boolean = this.spaceCursor.end();
     const wasLong: boolean = this.pressLong;
     const choice: string =
       wasLong && this.choiceChars.length > 0 ? this.choiceChars[this.choiceIndex] : '';
     const command: string = this.pressCommand;
     const moved: boolean = this.pressMoved;
     this.resetPress();
+    if (swiped) return;
     if (wasLong) {
       if (choice.length > 0) {
         this.dispatch(KeyboardCommand.raw(choice));
@@ -1106,6 +1136,7 @@ struct Keyboard {
       clearTimeout(this.pressTimer);
       this.pressTimer = -1;
     }
+    this.spaceCursor.cancel();
     this.resetPress();
   }
 
@@ -1151,6 +1182,7 @@ struct Keyboard {
   }
 
   private resetPress(): void {
+    this.spaceCursor.cancel();
     this.pressedKey = '';
     this.bubbleVisible = false;
     this.choiceVisible = false;
