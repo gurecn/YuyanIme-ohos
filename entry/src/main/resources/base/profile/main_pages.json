@@ -7,6 +7,8 @@
     "pages/KeyboardSettings",
     "pages/ClipboardSettings",
     "pages/OtherSettings",
+    "pages/ExportUserData",
+    "pages/ImportUserData",
     "pages/PrivacyModeSettings",
     "pages/About",
     "pages/License",

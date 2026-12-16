@@ -111,7 +111,7 @@ struct Keyboard {
   // 展开期间的编码快照：编码变化说明候选换了一批，同时递增 resetToken 让网格回到顶部
   private expandComposition: string = '';
   @State expandResetToken: number = 0;
-  private keyBubbleOn: boolean = true;
+  private keyBubbleOn: boolean = false;
   @State bubbleVisible: boolean = false;
   @State bubbleLabel: string = '';
   @State bubbleX: number = 0;

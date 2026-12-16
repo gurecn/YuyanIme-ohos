@@ -14,7 +14,7 @@ import { SideIconKey, SideTextKey } from './SideKeys';
 export struct CandidateBar {
   @Prop candidates: string[] = [];
   @Prop pageNo: number = 0;
-  @Prop candidateFontSize: number = 19;
+  @Prop candidateFontSize: number = 24;
   @Prop candidatesFromEngine: boolean = true;
   onCandidate: (index: number) => void = () => {};
   onLongPress: (index: number) => void = () => {};
@@ -76,7 +76,7 @@ export struct CandidateBar {
 export struct CandidateExpandPanel {
   @Prop candidates: string[] = [];
   @Prop pinyinList: string[] = [];
-  @Prop candidateFontSize: number = 19;
+  @Prop candidateFontSize: number = 24;
   @Prop isLastPage: boolean = true;
   // 编码变化时递增，网格回到顶部
   @Prop @Watch('onResetToken') resetToken: number = 0;

@@ -13,6 +13,7 @@ export const BODY_COLOR: ResourceColor = $r('app.color.app_body');
 export const MUTED_COLOR: ResourceColor = $r('app.color.app_muted');
 export const BORDER_COLOR: ResourceColor = $r('app.color.app_border');
 export const ON_ACCENT: ResourceColor = $r('app.color.app_on_accent');
+export const DANGER_COLOR: ResourceColor = $r('app.color.kbd_danger');
 
 // 首次启用引导 / 协议页
 export const GUIDE_BG: ResourceColor = $r('app.color.app_guide_bg');

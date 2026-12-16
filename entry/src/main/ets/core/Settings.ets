@@ -2,23 +2,22 @@ import { common } from '@kit.AbilityKit';
 import { fileIo as fs } from '@kit.CoreFileKit';
 
 const KEY_LAYOUT: string = 'layout';
-const KEY_DOUBLE_SCHEMA: string = 'double_schema';
-const KEY_DOUBLE_MNEMONIC: string = 'double_mnemonic';
-const KEY_TRADITIONAL: string = 'traditional';
-const KEY_CHINESE_THINK: string = 'chinese_think';
-const KEY_SPACE_THINK: string = 'space_think';
-const KEY_AUTO_SHIFT: string = 'auto_shift';
-const KEY_SHOW_EMOJI: string = 'show_emoji';
-const KEY_KEY_VOLUME_ON: string = 'key_volume_on';
-const KEY_KEY_VOLUME: string = 'key_volume';
-const KEY_KEY_BUBBLE: string = 'key_bubble';
-const KEY_CANDIDATE_FONT_SIZE: string = 'candidate_font_size';
+const KEY_DOUBLE_SCHEMA: string = 'double_pinyin_schema_mode';
+const KEY_DOUBLE_MNEMONIC: string = 'keyboard_mnemonic_show_enable';
+const KEY_TRADITIONAL: string = 'chinese_jian_fan_enable';
+const KEY_CHINESE_THINK: string = 'chinese_association_enable';
+const KEY_SPACE_THINK: string = 'space_think_enable';
+const KEY_AUTO_SHIFT: string = 'auto_shift_enable';
+const KEY_SHOW_EMOJI: string = 'emoji_input_enable';
+const KEY_KEY_PRESS_SOUND_VOLUME: string = 'key_press_sound_volume';
+const KEY_KEY_BUBBLE: string = 'keyboard_balloon_show_enable';
+const KEY_CANDIDATE_SIZE: string = 'candidate_size';
 const KEY_KEYBOARD_HEIGHT: string = 'keyboard_height';
 const KEY_KEYBOARD_WIDTH_RATIO: string = 'keyboard_width_ratio';
 const KEY_KEYBOARD_OFFSET_RATIO: string = 'keyboard_offset_ratio';
 const KEY_SPACE_SWIPE_MOVE_CURSOR: string = 'space_swipe_move_cursor';
 const KEY_SWIPE_MOVE_CURSOR_SPEED: string = 'swipe_move_cursor_speed';
-const KEY_CLIPBOARD_COLLECT: string = 'clipboard_collect';
+const KEY_CLIPBOARD_ENABLE: string = 'clipboard_enable';
 const KEY_CLIPBOARD_LIMIT: string = 'clipboard_limit';
 const KEY_PRIVACY_AGREED: string = 'privacy_agreed';
 const KEY_PRIVACY_DECLINED: string = 'privacy_declined';
@@ -38,19 +37,26 @@ export class Settings {
   // 双拼方案 id 与 iOS / Android 同名，rime 方案即 double_pinyin_<id>
   static readonly DOUBLE_SCHEMAS: string[] = ['flypy', 'natural', 'abc', 'mspy', 'sogou', 'ziguang'];
   static readonly DEFAULT_DOUBLE_SCHEMA: string = 'flypy';
-  // 候选词字号与 iOS 一致：小/偏小/标准/偏大/大 对应 14/16/19/24/32
-  static readonly CANDIDATE_FONT_SIZES: number[] = [14, 16, 19, 24, 32];
-  static readonly DEFAULT_CANDIDATE_FONT_SIZE: number = 19;
+  // 候选词字号与 Android 一致：小/偏小/标准/偏大/大 对应 18/21/24/30/40
+  static readonly CANDIDATE_FONT_SIZES: number[] = [18, 21, 24, 30, 40];
+  static readonly DEFAULT_CANDIDATE_FONT_SIZE: number = 24;
   // 键盘调节默认几何：按键区 232vp（总高 300vp）、全宽、居中
   static readonly DEFAULT_KEYBOARD_HEIGHT: number = 232;
   static readonly DEFAULT_KEYBOARD_WIDTH_RATIO: number = 1;
   static readonly DEFAULT_KEYBOARD_OFFSET_RATIO: number = 0;
-  static readonly DEFAULT_KEY_VOLUME: number = 0.5;
+  // 与 PanelMetrics 的按键区上下限、最小宽度比例保持一致，备份导入时用它做范围校验
+  static readonly MIN_KEYBOARD_HEIGHT: number = 150;
+  static readonly MAX_KEYBOARD_HEIGHT: number = 320;
+  static readonly MIN_KEYBOARD_WIDTH_RATIO: number = 0.65;
+  // 按键音量与 Android 一致：0–40，0–4 系统默认音效，5–10 静音，11–40 音量 (value-10)/30
+  static readonly DEFAULT_KEY_PRESS_SOUND_VOLUME: number = 0;
+  static readonly KEY_PRESS_SOUND_VOLUME_MIN: number = 0;
+  static readonly KEY_PRESS_SOUND_VOLUME_MAX: number = 40;
   static readonly DEFAULT_SWIPE_MOVE_CURSOR_SPEED: number = 10;
   static readonly SWIPE_MOVE_CURSOR_SPEED_MIN: number = 1;
   static readonly SWIPE_MOVE_CURSOR_SPEED_MAX: number = 50;
   static readonly CLIPBOARD_LIMIT_MIN: number = 10;
-  static readonly CLIPBOARD_LIMIT_MAX: number = 100;
+  static readonly CLIPBOARD_LIMIT_MAX: number = 110;
   static readonly DEFAULT_CLIPBOARD_LIMIT: number = 50;
 
   private static readonly FILE_NAME: string = 'yuyan_settings.txt';
@@ -75,8 +81,8 @@ export class Settings {
     return dirs;
   }
 
-  static init(context: common.Context): void {
-    // 每次进入输入会话都重新读盘：输入法进程常驻，应用侧改档后内存缓存不会自动更新
+  // 应用与输入法扩展共享 distributedfiles，优先读写共享副本，再退回各沙箱副本
+  static resolveSharedDirs(context: common.Context): string[] {
     const dirs: string[] = [];
     try {
       const sharedDir: string = context.distributedFilesDir;
@@ -91,7 +97,12 @@ export class Settings {
         dirs.push(dir);
       }
     }
-    Settings.dirs = dirs;
+    return dirs;
+  }
+
+  static init(context: common.Context): void {
+    // 每次进入输入会话都重新读盘：输入法进程常驻，应用侧改档后内存缓存不会自动更新
+    Settings.dirs = Settings.resolveSharedDirs(context);
     Settings.values = Settings.readLocal();
   }
 
@@ -284,9 +295,9 @@ export class Settings {
     return '小鹤双拼';
   }
 
-  // 双拼键面的韵母提示，默认开启
+  // 双拼键面的韵母提示，默认关闭
   static getDoublePinyinMnemonic(): boolean {
-    return Settings.getFlagOr(KEY_DOUBLE_MNEMONIC, true);
+    return Settings.getFlagOr(KEY_DOUBLE_MNEMONIC, false);
   }
 
   static setDoublePinyinMnemonic(enabled: boolean): void {
@@ -339,13 +350,13 @@ export class Settings {
     Settings.setValue(KEY_SHOW_EMOJI, enabled ? '1' : '0');
   }
 
-  // 剪贴板自动收录默认关闭：只有用户在设置里主动开启并授予读取权限后才生效
+  // 记录剪贴板历史默认开启，实际采集仍受隐私同意与系统权限门禁约束
   static getClipboardCollect(): boolean {
-    return Settings.getFlagOr(KEY_CLIPBOARD_COLLECT, false);
+    return Settings.getFlagOr(KEY_CLIPBOARD_ENABLE, true);
   }
 
   static setClipboardCollect(enabled: boolean): void {
-    Settings.setValue(KEY_CLIPBOARD_COLLECT, enabled ? '1' : '0');
+    Settings.setValue(KEY_CLIPBOARD_ENABLE, enabled ? '1' : '0');
   }
 
   // 隐私政策同意状态存共享目录：应用与输入法扩展都要在读剪贴板前检查
@@ -367,45 +378,60 @@ export class Settings {
   }
 
   static getClipboardLimit(): number {
-    return Settings.getNumber(KEY_CLIPBOARD_LIMIT, Settings.DEFAULT_CLIPBOARD_LIMIT);
+    const limit: number = Settings.getNumber(KEY_CLIPBOARD_LIMIT, Settings.DEFAULT_CLIPBOARD_LIMIT);
+    return Math.max(Settings.CLIPBOARD_LIMIT_MIN, Math.min(Settings.CLIPBOARD_LIMIT_MAX, limit));
   }
 
   static setClipboardLimit(limit: number): void {
-    Settings.setValue(KEY_CLIPBOARD_LIMIT, `${limit}`);
+    const clamped: number = Math.max(Settings.CLIPBOARD_LIMIT_MIN,
+      Math.min(Settings.CLIPBOARD_LIMIT_MAX, Math.round(limit)));
+    Settings.setValue(KEY_CLIPBOARD_LIMIT, `${clamped}`);
   }
 
   // 键盘设置：按键音量、按键气泡、候选词字号
+  // 0–40：0–4 系统默认音效，5–10 静音，其余（11–40）为自定义音量 (value-10)/30
+  static getKeyPressSoundVolume(): number {
+    const volume: number = Settings.getNumber(KEY_KEY_PRESS_SOUND_VOLUME,
+      Settings.DEFAULT_KEY_PRESS_SOUND_VOLUME);
+    return Math.max(Settings.KEY_PRESS_SOUND_VOLUME_MIN,
+      Math.min(Settings.KEY_PRESS_SOUND_VOLUME_MAX, volume));
+  }
+
+  static setKeyPressSoundVolume(volume: number): void {
+    const clamped: number = Math.max(Settings.KEY_PRESS_SOUND_VOLUME_MIN,
+      Math.min(Settings.KEY_PRESS_SOUND_VOLUME_MAX, Math.round(volume)));
+    Settings.setValue(KEY_KEY_PRESS_SOUND_VOLUME, `${clamped}`);
+  }
+
+  // 开关由音量值派生：5–10 视为关闭，其余视为开启
   static isKeyVolumeOn(): boolean {
-    return Settings.getFlagOr(KEY_KEY_VOLUME_ON, false);
+    const volume: number = Settings.getKeyPressSoundVolume();
+    return volume < 5 || volume > 10;
   }
 
+  // 开启写入 0（系统默认音效），关闭写入 10（静音）
   static setKeyVolumeOn(enabled: boolean): void {
-    Settings.setValue(KEY_KEY_VOLUME_ON, enabled ? '1' : '0');
+    Settings.setKeyPressSoundVolume(enabled ? 0 : 10);
   }
 
-  // 按下按键时是否在键帽上方显示放大气泡，默认开启
+  // 按下按键时是否在键帽上方显示放大气泡，默认关闭
   static getKeyBubble(): boolean {
-    return Settings.getFlagOr(KEY_KEY_BUBBLE, true);
+    return Settings.getFlagOr(KEY_KEY_BUBBLE, false);
   }
 
   static setKeyBubble(enabled: boolean): void {
     Settings.setValue(KEY_KEY_BUBBLE, enabled ? '1' : '0');
   }
 
-  static getKeyVolume(): number {
-    return Settings.getFloat(KEY_KEY_VOLUME, Settings.DEFAULT_KEY_VOLUME);
-  }
-
-  static setKeyVolume(volume: number): void {
-    Settings.setValue(KEY_KEY_VOLUME, volume.toFixed(2));
-  }
-
   static getCandidateFontSize(): number {
-    return Settings.getNumber(KEY_CANDIDATE_FONT_SIZE, Settings.DEFAULT_CANDIDATE_FONT_SIZE);
+    const size: number = Settings.getNumber(KEY_CANDIDATE_SIZE, Settings.DEFAULT_CANDIDATE_FONT_SIZE);
+    return Settings.CANDIDATE_FONT_SIZES.indexOf(size) >= 0 ? size : Settings.DEFAULT_CANDIDATE_FONT_SIZE;
   }
 
   static setCandidateFontSize(size: number): void {
-    Settings.setValue(KEY_CANDIDATE_FONT_SIZE, `${size}`);
+    const value: number =
+      Settings.CANDIDATE_FONT_SIZES.indexOf(size) >= 0 ? size : Settings.DEFAULT_CANDIDATE_FONT_SIZE;
+    Settings.setValue(KEY_CANDIDATE_SIZE, `${value}`);
   }
 
   // 键盘调节几何：三项一次写入并合并通知，避免拖动结束触发多次刷新

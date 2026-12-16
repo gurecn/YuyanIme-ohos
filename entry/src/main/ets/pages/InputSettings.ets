@@ -14,7 +14,7 @@ struct InputSettings {
   @State chineseThink: boolean = true;
   @State spaceThink: boolean = false;
   @State doubleSchema: string = Settings.DEFAULT_DOUBLE_SCHEMA;
-  @State doubleMnemonic: boolean = true;
+  @State doubleMnemonic: boolean = false;
   @State autoShift: boolean = false;
   @State showEmoji: boolean = true;
 

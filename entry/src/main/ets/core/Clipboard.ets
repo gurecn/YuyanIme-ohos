@@ -22,7 +22,8 @@ interface ClipboardRecord {
 
 // 剪贴板历史。鸿蒙的 READ_PASTEBOARD 是受限权限，第三方输入法拿不到，
 // 因此由面板上的粘贴控件在用户点击时取临时授权读取，读到的内容追加到这里。
-// 存储方式与常用语一致：同时写入应用和输入法扩展两个沙箱。
+// 应用与输入法扩展的沙箱互相隔离，distributedfiles 才是两个进程共享的位置：
+// 优先读写共享副本，同时保留两个沙箱副本作为退路。
 export class Clipboard {
   private static readonly FILE_NAME: string = 'yuyan_clipboard.json';
   private static dirs: string[] = [];
@@ -32,7 +33,7 @@ export class Clipboard {
     if (Clipboard.dirs.length > 0) {
       return;
     }
-    Clipboard.dirs = Settings.resolveDirs(context);
+    Clipboard.dirs = Settings.resolveSharedDirs(context);
     Clipboard.items = Clipboard.readLocal();
     hilog.info(DOMAIN, TAG, 'clipboard loaded, count=%{public}d', Clipboard.items.length);
   }
@@ -111,6 +112,36 @@ export class Clipboard {
     }
     const origin: ClipboardItem[] = Clipboard.items;
     Clipboard.items = Clipboard.items.slice(0, limit);
+    if (!Clipboard.writeLocal()) {
+      Clipboard.items = origin;
+      return false;
+    }
+    return true;
+  }
+
+  // 备份导入：按内容去重，覆盖模式先清空历史，最后按时间倒序并按上限裁剪
+  static restore(entries: ClipboardItem[], overwrite: boolean): boolean {
+    let merged: ClipboardItem[] = overwrite ? [] : Clipboard.items.slice();
+    for (const entry of entries) {
+      if (entry.content.length === 0) {
+        continue;
+      }
+      const kept: ClipboardItem[] = [];
+      for (const item of merged) {
+        if (item.content !== entry.content) {
+          kept.push(item);
+        }
+      }
+      kept.push({ id: entry.id, content: entry.content, time: entry.time });
+      merged = kept;
+    }
+    merged.sort((a: ClipboardItem, b: ClipboardItem) => b.time - a.time);
+    const limit: number = Clipboard.limit();
+    if (merged.length > limit) {
+      merged = merged.slice(0, limit);
+    }
+    const origin: ClipboardItem[] = Clipboard.items;
+    Clipboard.items = merged;
     if (!Clipboard.writeLocal()) {
       Clipboard.items = origin;
       return false;

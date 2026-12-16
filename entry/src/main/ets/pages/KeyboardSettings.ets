@@ -9,9 +9,9 @@ import {
 @Entry
 @Component
 struct KeyboardSettings {
-  @State keyVolumeOn: boolean = false;
-  @State keyVolume: number = Settings.DEFAULT_KEY_VOLUME;
-  @State keyBubbleOn: boolean = true;
+  @State keyVolumeOn: boolean = true;
+  @State keyPressSoundVolume: number = Settings.DEFAULT_KEY_PRESS_SOUND_VOLUME;
+  @State keyBubbleOn: boolean = false;
   @State fontSizeIndex: number = 2;
   @State spaceSwipeMoveCursor: boolean = true;
   @State swipeMoveCursorSpeed: number = Settings.DEFAULT_SWIPE_MOVE_CURSOR_SPEED;
@@ -21,8 +21,8 @@ struct KeyboardSettings {
 
   aboutToAppear(): void {
     Settings.init(this.getUIContext().getHostContext() as common.Context);
+    this.keyPressSoundVolume = Settings.getKeyPressSoundVolume();
     this.keyVolumeOn = Settings.isKeyVolumeOn();
-    this.keyVolume = Settings.getKeyVolume();
     this.keyBubbleOn = Settings.getKeyBubble();
     this.spaceSwipeMoveCursor = Settings.getSpaceSwipeMoveCursor();
     this.swipeMoveCursorSpeed = Settings.getSwipeMoveCursorSpeed();
@@ -56,6 +56,7 @@ struct KeyboardSettings {
   private onKeyVolumeOn(isOn: boolean): void {
     this.keyVolumeOn = isOn;
     Settings.setKeyVolumeOn(isOn);
+    this.keyPressSoundVolume = Settings.getKeyPressSoundVolume();
   }
 
   private onKeyBubbleOn(isOn: boolean): void {
@@ -79,9 +80,11 @@ struct KeyboardSettings {
 
   // 拖动过程中只更新界面，松手后再落盘，避免频繁写文件
   private onVolumeChange(value: number, mode: SliderChangeMode): void {
-    this.keyVolume = value;
+    const volume: number = this.clamp(Math.round(value), Settings.KEY_PRESS_SOUND_VOLUME_MIN,
+      Settings.KEY_PRESS_SOUND_VOLUME_MAX);
+    this.keyPressSoundVolume = volume;
     if (mode === SliderChangeMode.End || mode === SliderChangeMode.Click) {
-      Settings.setKeyVolume(value);
+      Settings.setKeyPressSoundVolume(volume);
     }
   }
 
@@ -117,7 +120,12 @@ struct KeyboardSettings {
 
       Row({ space: 8 }) {
         Text('小').fontSize(12).fontColor(DETAIL_COLOR)
-        Slider({ value: this.keyVolume, min: 0, max: 1, step: 0.01 })
+        Slider({
+          value: this.keyPressSoundVolume,
+          min: Settings.KEY_PRESS_SOUND_VOLUME_MIN,
+          max: Settings.KEY_PRESS_SOUND_VOLUME_MAX,
+          step: 1
+        })
           .layoutWeight(1)
           .selectedColor(ACCENT_COLOR)
           .trackColor(TRACK_COLOR)
