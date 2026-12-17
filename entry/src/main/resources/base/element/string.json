@@ -31,6 +31,10 @@
     {
       "name": "permission_pasteboard_reason",
       "value": "读取剪贴板内容，用于键盘的剪贴板历史与快捷输入"
+    },
+    {
+      "name": "permission_vibrate_reason",
+      "value": "按键时提供振动反馈"
     }
   ]
 }

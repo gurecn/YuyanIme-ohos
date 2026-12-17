@@ -9,6 +9,7 @@ export const ARROW_COLOR: ResourceColor = $r('app.color.app_arrow');
 export const DIVIDER_COLOR: ResourceColor = $r('app.color.app_divider');
 export const ACCENT_COLOR: ResourceColor = $r('app.color.app_accent');
 export const TRACK_COLOR: ResourceColor = $r('app.color.app_track');
+export const FIELD_BG: ResourceColor = $r('app.color.app_field_bg');
 export const BODY_COLOR: ResourceColor = $r('app.color.app_body');
 export const MUTED_COLOR: ResourceColor = $r('app.color.app_muted');
 export const BORDER_COLOR: ResourceColor = $r('app.color.app_border');

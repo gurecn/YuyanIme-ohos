@@ -315,9 +315,10 @@ export class UserDataBackup {
     result['swipe_move_cursor_speed'] = {
       type: 'int', value: Settings.getSwipeMoveCursorSpeed()
     };
-    result['key_press_sound_volume'] = {
-      type: 'int', value: Settings.getKeyPressSoundVolume()
-    };
+    result['key_press_sound_enable'] = { type: 'boolean', value: Settings.getKeyPressSoundEnable() };
+    result['key_press_sound_level'] = { type: 'int', value: Settings.getKeyPressSoundLevel() };
+    result['key_press_vibration_enable'] = { type: 'boolean', value: Settings.getKeyPressVibrationEnable() };
+    result['key_press_vibration_level'] = { type: 'int', value: Settings.getKeyPressVibrationLevel() };
     result['clipboard_limit'] = { type: 'int', value: Settings.getClipboardLimit() };
     return result;
   }
@@ -336,7 +337,12 @@ export class UserDataBackup {
       },
       { key: 'space_swipe_move_cursor', apply: (value: boolean) => Settings.setSpaceSwipeMoveCursor(value) },
       { key: 'keyboard_balloon_show_enable', apply: (value: boolean) => Settings.setKeyBubble(value) },
-      { key: 'clipboard_enable', apply: (value: boolean) => Settings.setClipboardCollect(value) }
+      { key: 'clipboard_enable', apply: (value: boolean) => Settings.setClipboardCollect(value) },
+      { key: 'key_press_sound_enable', apply: (value: boolean) => Settings.setKeyPressSoundEnable(value) },
+      {
+        key: 'key_press_vibration_enable',
+        apply: (value: boolean) => Settings.setKeyPressVibrationEnable(value)
+      }
     ];
   }
 
@@ -364,10 +370,16 @@ export class UserDataBackup {
         apply: (value: number) => Settings.setSwipeMoveCursorSpeed(value)
       },
       {
-        key: 'key_press_sound_volume',
-        valid: (value: number) => value >= Settings.KEY_PRESS_SOUND_VOLUME_MIN
-          && value <= Settings.KEY_PRESS_SOUND_VOLUME_MAX,
-        apply: (value: number) => Settings.setKeyPressSoundVolume(value)
+        key: 'key_press_sound_level',
+        valid: (value: number) => value >= Settings.KEY_PRESS_SOUND_LEVEL_MIN
+          && value <= Settings.KEY_PRESS_SOUND_LEVEL_MAX,
+        apply: (value: number) => Settings.setKeyPressSoundLevel(value)
+      },
+      {
+        key: 'key_press_vibration_level',
+        valid: (value: number) => value >= Settings.KEY_PRESS_VIBRATION_LEVEL_MIN
+          && value <= Settings.KEY_PRESS_VIBRATION_LEVEL_MAX,
+        apply: (value: number) => Settings.setKeyPressVibrationLevel(value)
       },
       {
         key: 'clipboard_limit',

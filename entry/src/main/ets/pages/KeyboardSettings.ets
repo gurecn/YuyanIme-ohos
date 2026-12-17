@@ -1,16 +1,20 @@
 import { common } from '@kit.AbilityKit';
 import { PageHeader } from '../components/PageHeader';
 import { Settings } from '../core/Settings';
+import { KeyHaptic } from '../keyboard/KeyHaptic';
+import { KeySound, KeySoundEffect } from '../keyboard/KeySound';
 import {
-  ACCENT_COLOR, CARD_BG, DETAIL_COLOR, DIVIDER_COLOR, PAGE_BG, TITLE_COLOR, TRACK_COLOR
+  ACCENT_COLOR, CARD_BG, DETAIL_COLOR, DIVIDER_COLOR, FIELD_BG, PAGE_BG, TITLE_COLOR, TRACK_COLOR
 } from '../core/AppTheme';
 
-// 键盘设置：按键音量、候选词大小；另加按键气泡开关
+// 键盘设置：按键音效、按键振动、候选词大小；另加按键气泡开关
 @Entry
 @Component
 struct KeyboardSettings {
-  @State keyVolumeOn: boolean = true;
-  @State keyPressSoundVolume: number = Settings.DEFAULT_KEY_PRESS_SOUND_VOLUME;
+  @State keySoundOn: boolean = Settings.DEFAULT_KEY_PRESS_SOUND_ENABLE;
+  @State keyPressSoundLevel: number = Settings.DEFAULT_KEY_PRESS_SOUND_LEVEL;
+  @State vibrationOn: boolean = Settings.DEFAULT_KEY_PRESS_VIBRATION_ENABLE;
+  @State vibrationLevel: number = Settings.DEFAULT_KEY_PRESS_VIBRATION_LEVEL;
   @State keyBubbleOn: boolean = false;
   @State fontSizeIndex: number = 2;
   @State spaceSwipeMoveCursor: boolean = true;
@@ -18,11 +22,18 @@ struct KeyboardSettings {
 
   private fontSizes: number[] = Settings.CANDIDATE_FONT_SIZES;
   private fontSizeTitles: string[] = ['小', '偏小', '标准', '偏大', '大'];
+  private vibrationTitles: string[] = ['跟随系统', '弱', '较弱', '适中', '较强', '强'];
+  private keySound: KeySound = new KeySound();
+  private keyHaptic: KeyHaptic = new KeyHaptic();
 
   aboutToAppear(): void {
-    Settings.init(this.getUIContext().getHostContext() as common.Context);
-    this.keyPressSoundVolume = Settings.getKeyPressSoundVolume();
-    this.keyVolumeOn = Settings.isKeyVolumeOn();
+    const context: common.Context = this.getUIContext().getHostContext() as common.Context;
+    Settings.init(context);
+    this.keySound.prepare(context);
+    this.keyPressSoundLevel = Settings.getKeyPressSoundLevel();
+    this.keySoundOn = Settings.getKeyPressSoundEnable();
+    this.vibrationOn = Settings.getKeyPressVibrationEnable();
+    this.vibrationLevel = Settings.getKeyPressVibrationLevel();
     this.keyBubbleOn = Settings.getKeyBubble();
     this.spaceSwipeMoveCursor = Settings.getSpaceSwipeMoveCursor();
     this.swipeMoveCursorSpeed = Settings.getSwipeMoveCursorSpeed();
@@ -37,6 +48,7 @@ struct KeyboardSettings {
       Scroll() {
         Column() {
           this.volumeBlock()
+          this.vibrationBlock()
           this.bubbleBlock()
           this.fontSizeBlock()
           this.cursorBlock()
@@ -53,10 +65,12 @@ struct KeyboardSettings {
     .backgroundColor(PAGE_BG)
   }
 
-  private onKeyVolumeOn(isOn: boolean): void {
-    this.keyVolumeOn = isOn;
-    Settings.setKeyVolumeOn(isOn);
-    this.keyPressSoundVolume = Settings.getKeyPressSoundVolume();
+  private onKeySoundOn(isOn: boolean): void {
+    this.keySoundOn = isOn;
+    Settings.setKeyPressSoundEnable(isOn);
+    if (isOn) {
+      this.keySound.play(KeySoundEffect.Standard);
+    }
   }
 
   private onKeyBubbleOn(isOn: boolean): void {
@@ -78,13 +92,32 @@ struct KeyboardSettings {
     }
   }
 
-  // 拖动过程中只更新界面，松手后再落盘，避免频繁写文件
+  // 拖动过程中只更新界面，松手后再落盘并试听，避免频繁写文件
   private onVolumeChange(value: number, mode: SliderChangeMode): void {
-    const volume: number = this.clamp(Math.round(value), Settings.KEY_PRESS_SOUND_VOLUME_MIN,
-      Settings.KEY_PRESS_SOUND_VOLUME_MAX);
-    this.keyPressSoundVolume = volume;
+    const level: number = this.clamp(Math.round(value), Settings.KEY_PRESS_SOUND_LEVEL_MIN,
+      Settings.KEY_PRESS_SOUND_LEVEL_MAX);
+    this.keyPressSoundLevel = level;
     if (mode === SliderChangeMode.End || mode === SliderChangeMode.Click) {
-      Settings.setKeyPressSoundVolume(volume);
+      Settings.setKeyPressSoundLevel(level);
+      this.keySound.play(KeySoundEffect.Standard);
+    }
+  }
+
+  private onVibrationOn(isOn: boolean): void {
+    this.vibrationOn = isOn;
+    Settings.setKeyPressVibrationEnable(isOn);
+    if (isOn) {
+      this.keyHaptic.play();
+    }
+  }
+
+  private onVibrationChange(value: number, mode: SliderChangeMode): void {
+    const level: number = this.clamp(Math.round(value), Settings.KEY_PRESS_VIBRATION_LEVEL_MIN,
+      Settings.KEY_PRESS_VIBRATION_LEVEL_MAX);
+    this.vibrationLevel = level;
+    if (mode === SliderChangeMode.End || mode === SliderChangeMode.Click) {
+      Settings.setKeyPressVibrationLevel(level);
+      this.keyHaptic.play();
     }
   }
 
@@ -108,9 +141,9 @@ struct KeyboardSettings {
           .fontSize(16)
           .fontColor(TITLE_COLOR)
         Blank()
-        Toggle({ type: ToggleType.Switch, isOn: this.keyVolumeOn })
+        Toggle({ type: ToggleType.Switch, isOn: this.keySoundOn })
           .selectedColor(ACCENT_COLOR)
-          .onChange((isOn: boolean) => this.onKeyVolumeOn(isOn))
+          .onChange((isOn: boolean) => this.onKeySoundOn(isOn))
       }
       .width('100%')
       .height(54)
@@ -118,25 +151,86 @@ struct KeyboardSettings {
 
       this.rowDivider()
 
-      Row({ space: 8 }) {
-        Text('小').fontSize(12).fontColor(DETAIL_COLOR)
-        Slider({
-          value: this.keyPressSoundVolume,
-          min: Settings.KEY_PRESS_SOUND_VOLUME_MIN,
-          max: Settings.KEY_PRESS_SOUND_VOLUME_MAX,
-          step: 1
-        })
-          .layoutWeight(1)
-          .selectedColor(ACCENT_COLOR)
-          .trackColor(TRACK_COLOR)
-          .enabled(this.keyVolumeOn)
-          .opacity(this.keyVolumeOn ? 1 : 0.4)
-          .onChange((value: number, mode: SliderChangeMode) => this.onVolumeChange(value, mode))
-        Text('大').fontSize(12).fontColor(DETAIL_COLOR)
+      Column() {
+        Row({ space: 8 }) {
+          Text('小').fontSize(12).fontColor(DETAIL_COLOR)
+          Slider({
+            value: this.keyPressSoundLevel,
+            min: Settings.KEY_PRESS_SOUND_LEVEL_MIN,
+            max: Settings.KEY_PRESS_SOUND_LEVEL_MAX,
+            step: 1
+          })
+            .layoutWeight(1)
+            .selectedColor(ACCENT_COLOR)
+            .trackColor(TRACK_COLOR)
+            .enabled(this.keySoundOn)
+            .opacity(this.keySoundOn ? 1 : 0.4)
+            .onChange((value: number, mode: SliderChangeMode) => this.onVolumeChange(value, mode))
+          Text('大').fontSize(12).fontColor(DETAIL_COLOR)
+        }
+        .width('100%')
+        .height(56)
+        .padding({ left: 14, right: 14 })
+        .backgroundColor(FIELD_BG)
+        .borderRadius(5)
       }
       .width('100%')
-      .height(44)
+      .padding({ left: 16, right: 16, bottom: 14 })
+    }
+    .width('100%')
+    .backgroundColor(CARD_BG)
+    .margin({ top: 10 })
+  }
+
+  @Builder
+  vibrationBlock() {
+    Column() {
+      Row() {
+        Text('按键振动')
+          .fontSize(16)
+          .fontColor(TITLE_COLOR)
+        Blank()
+        Toggle({ type: ToggleType.Switch, isOn: this.vibrationOn })
+          .selectedColor(ACCENT_COLOR)
+          .onChange((isOn: boolean) => this.onVibrationOn(isOn))
+      }
+      .width('100%')
+      .height(54)
       .padding({ left: 16, right: 16 })
+
+      this.rowDivider()
+
+      Column() {
+        Column() {
+          Slider({
+            value: this.vibrationLevel,
+            min: Settings.KEY_PRESS_VIBRATION_LEVEL_MIN,
+            max: Settings.KEY_PRESS_VIBRATION_LEVEL_MAX,
+            step: 1
+          })
+            .width('100%')
+            .selectedColor(ACCENT_COLOR)
+            .trackColor(TRACK_COLOR)
+            .enabled(this.vibrationOn)
+            .opacity(this.vibrationOn ? 1 : 0.4)
+            .onChange((value: number, mode: SliderChangeMode) => this.onVibrationChange(value, mode))
+          Row() {
+            ForEach(this.vibrationTitles, (title: string) => {
+              Text(title).fontSize(12).fontColor(DETAIL_COLOR)
+            }, (title: string) => title)
+          }
+          .width('100%')
+          .justifyContent(FlexAlign.SpaceBetween)
+          .margin({ top: 2 })
+          .opacity(this.vibrationOn ? 1 : 0.4)
+        }
+        .width('100%')
+        .padding({ left: 14, right: 14, top: 6, bottom: 10 })
+        .backgroundColor(FIELD_BG)
+        .borderRadius(5)
+      }
+      .width('100%')
+      .padding({ left: 16, right: 16, bottom: 14 })
     }
     .width('100%')
     .backgroundColor(CARD_BG)
@@ -182,23 +276,29 @@ struct KeyboardSettings {
 
       this.rowDivider()
 
-      Row({ space: 8 }) {
-        Text('小').fontSize(12).fontColor(DETAIL_COLOR)
-        Slider({
-          value: this.fontSizeIndex,
-          min: 0,
-          max: this.fontSizes.length - 1,
-          step: 1
-        })
-          .layoutWeight(1)
-          .selectedColor(ACCENT_COLOR)
-          .trackColor(TRACK_COLOR)
-          .onChange((value: number, mode: SliderChangeMode) => this.onFontSizeChange(value, mode))
-        Text('大').fontSize(12).fontColor(DETAIL_COLOR)
+      Column() {
+        Row({ space: 8 }) {
+          Text('小').fontSize(12).fontColor(DETAIL_COLOR)
+          Slider({
+            value: this.fontSizeIndex,
+            min: 0,
+            max: this.fontSizes.length - 1,
+            step: 1
+          })
+            .layoutWeight(1)
+            .selectedColor(ACCENT_COLOR)
+            .trackColor(TRACK_COLOR)
+            .onChange((value: number, mode: SliderChangeMode) => this.onFontSizeChange(value, mode))
+          Text('大').fontSize(12).fontColor(DETAIL_COLOR)
+        }
+        .width('100%')
+        .height(56)
+        .padding({ left: 14, right: 14 })
+        .backgroundColor(FIELD_BG)
+        .borderRadius(5)
       }
       .width('100%')
-      .height(44)
-      .padding({ left: 16, right: 16 })
+      .padding({ left: 16, right: 16, bottom: 6 })
 
       // 用「语燕」预览当前候选词字号
       Text('语燕')

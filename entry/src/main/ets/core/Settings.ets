@@ -9,7 +9,10 @@ const KEY_CHINESE_THINK: string = 'chinese_association_enable';
 const KEY_SPACE_THINK: string = 'space_think_enable';
 const KEY_AUTO_SHIFT: string = 'auto_shift_enable';
 const KEY_SHOW_EMOJI: string = 'emoji_input_enable';
-const KEY_KEY_PRESS_SOUND_VOLUME: string = 'key_press_sound_volume';
+const KEY_KEY_PRESS_SOUND_ENABLE: string = 'key_press_sound_enable';
+const KEY_KEY_PRESS_SOUND_LEVEL: string = 'key_press_sound_level';
+const KEY_KEY_PRESS_VIBRATION_ENABLE: string = 'key_press_vibration_enable';
+const KEY_KEY_PRESS_VIBRATION_LEVEL: string = 'key_press_vibration_level';
 const KEY_KEY_BUBBLE: string = 'keyboard_balloon_show_enable';
 const KEY_CANDIDATE_SIZE: string = 'candidate_size';
 const KEY_KEYBOARD_HEIGHT: string = 'keyboard_height';
@@ -48,10 +51,15 @@ export class Settings {
   static readonly MIN_KEYBOARD_HEIGHT: number = 150;
   static readonly MAX_KEYBOARD_HEIGHT: number = 320;
   static readonly MIN_KEYBOARD_WIDTH_RATIO: number = 0.65;
-  // 按键音量与 Android 一致：0–40，0–4 系统默认音效，5–10 静音，11–40 音量 (value-10)/30
-  static readonly DEFAULT_KEY_PRESS_SOUND_VOLUME: number = 0;
-  static readonly KEY_PRESS_SOUND_VOLUME_MIN: number = 0;
-  static readonly KEY_PRESS_SOUND_VOLUME_MAX: number = 40;
+  // 按键音效与振动：音效开关独立于 0–100 音量档；振动开关独立于 1–6 档位
+  static readonly DEFAULT_KEY_PRESS_SOUND_ENABLE: boolean = true;
+  static readonly DEFAULT_KEY_PRESS_SOUND_LEVEL: number = 50;
+  static readonly KEY_PRESS_SOUND_LEVEL_MIN: number = 0;
+  static readonly KEY_PRESS_SOUND_LEVEL_MAX: number = 100;
+  static readonly DEFAULT_KEY_PRESS_VIBRATION_ENABLE: boolean = true;
+  static readonly DEFAULT_KEY_PRESS_VIBRATION_LEVEL: number = 1;
+  static readonly KEY_PRESS_VIBRATION_LEVEL_MIN: number = 1;
+  static readonly KEY_PRESS_VIBRATION_LEVEL_MAX: number = 6;
   static readonly DEFAULT_SWIPE_MOVE_CURSOR_SPEED: number = 10;
   static readonly SWIPE_MOVE_CURSOR_SPEED_MIN: number = 1;
   static readonly SWIPE_MOVE_CURSOR_SPEED_MAX: number = 50;
@@ -388,30 +396,48 @@ export class Settings {
     Settings.setValue(KEY_CLIPBOARD_LIMIT, `${clamped}`);
   }
 
-  // 键盘设置：按键音量、按键气泡、候选词字号
-  // 0–40：0–4 系统默认音效，5–10 静音，其余（11–40）为自定义音量 (value-10)/30
-  static getKeyPressSoundVolume(): number {
-    const volume: number = Settings.getNumber(KEY_KEY_PRESS_SOUND_VOLUME,
-      Settings.DEFAULT_KEY_PRESS_SOUND_VOLUME);
-    return Math.max(Settings.KEY_PRESS_SOUND_VOLUME_MIN,
-      Math.min(Settings.KEY_PRESS_SOUND_VOLUME_MAX, volume));
+  // 键盘设置：按键音效、按键振动、按键气泡、候选词字号
+  static getKeyPressSoundEnable(): boolean {
+    return Settings.getFlagOr(KEY_KEY_PRESS_SOUND_ENABLE, Settings.DEFAULT_KEY_PRESS_SOUND_ENABLE);
   }
 
-  static setKeyPressSoundVolume(volume: number): void {
-    const clamped: number = Math.max(Settings.KEY_PRESS_SOUND_VOLUME_MIN,
-      Math.min(Settings.KEY_PRESS_SOUND_VOLUME_MAX, Math.round(volume)));
-    Settings.setValue(KEY_KEY_PRESS_SOUND_VOLUME, `${clamped}`);
+  static setKeyPressSoundEnable(enabled: boolean): void {
+    Settings.setValue(KEY_KEY_PRESS_SOUND_ENABLE, enabled ? '1' : '0');
   }
 
-  // 开关由音量值派生：5–10 视为关闭，其余视为开启
-  static isKeyVolumeOn(): boolean {
-    const volume: number = Settings.getKeyPressSoundVolume();
-    return volume < 5 || volume > 10;
+  static getKeyPressSoundLevel(): number {
+    const level: number = Settings.getNumber(KEY_KEY_PRESS_SOUND_LEVEL,
+      Settings.DEFAULT_KEY_PRESS_SOUND_LEVEL);
+    return Math.max(Settings.KEY_PRESS_SOUND_LEVEL_MIN,
+      Math.min(Settings.KEY_PRESS_SOUND_LEVEL_MAX, level));
   }
 
-  // 开启写入 0（系统默认音效），关闭写入 10（静音）
-  static setKeyVolumeOn(enabled: boolean): void {
-    Settings.setKeyPressSoundVolume(enabled ? 0 : 10);
+  static setKeyPressSoundLevel(level: number): void {
+    const clamped: number = Math.max(Settings.KEY_PRESS_SOUND_LEVEL_MIN,
+      Math.min(Settings.KEY_PRESS_SOUND_LEVEL_MAX, Math.round(level)));
+    Settings.setValue(KEY_KEY_PRESS_SOUND_LEVEL, `${clamped}`);
+  }
+
+  static getKeyPressVibrationEnable(): boolean {
+    return Settings.getFlagOr(KEY_KEY_PRESS_VIBRATION_ENABLE,
+      Settings.DEFAULT_KEY_PRESS_VIBRATION_ENABLE);
+  }
+
+  static setKeyPressVibrationEnable(enabled: boolean): void {
+    Settings.setValue(KEY_KEY_PRESS_VIBRATION_ENABLE, enabled ? '1' : '0');
+  }
+
+  static getKeyPressVibrationLevel(): number {
+    const level: number = Settings.getNumber(KEY_KEY_PRESS_VIBRATION_LEVEL,
+      Settings.DEFAULT_KEY_PRESS_VIBRATION_LEVEL);
+    return Math.max(Settings.KEY_PRESS_VIBRATION_LEVEL_MIN,
+      Math.min(Settings.KEY_PRESS_VIBRATION_LEVEL_MAX, level));
+  }
+
+  static setKeyPressVibrationLevel(level: number): void {
+    const clamped: number = Math.max(Settings.KEY_PRESS_VIBRATION_LEVEL_MIN,
+      Math.min(Settings.KEY_PRESS_VIBRATION_LEVEL_MAX, Math.round(level)));
+    Settings.setValue(KEY_KEY_PRESS_VIBRATION_LEVEL, `${clamped}`);
   }
 
   // 按下按键时是否在键帽上方显示放大气泡，默认关闭

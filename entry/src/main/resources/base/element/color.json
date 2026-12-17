@@ -45,6 +45,10 @@
       "value": "#E8E8E8"
     },
     {
+      "name": "app_field_bg",
+      "value": "#F9F9F9"
+    },
+    {
       "name": "app_body",
       "value": "#333333"
     },

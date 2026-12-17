@@ -13,6 +13,8 @@ import { EnglishShift } from '../keyboard/EnglishShift';
 import { GridCatalog } from '../keyboard/GridCatalog';
 import { KeyboardAdjustController } from '../keyboard/KeyboardAdjustController';
 import { KeyboardGeometry } from '../keyboard/KeyboardGeometry';
+import { KeyHaptic } from '../keyboard/KeyHaptic';
+import { KeySound, KeySoundEffect } from '../keyboard/KeySound';
 import { PlatformBridge } from '../keyboard/PlatformBridge';
 import { SpaceCursorGesture } from '../keyboard/SpaceCursorGesture';
 import {
@@ -171,6 +173,9 @@ struct Keyboard {
   // 符号/数字/表情之间的切换栈，对应 iOS 的 _keyboardRecoderArray：返回键回到上一个键盘
   private panelHistory: PanelMode[] = [];
   private settingsListener: () => void = () => {};
+  // 按键音效与振动：设置项由 KeySound / KeyHaptic 在每次按键时读取
+  private keySound: KeySound = new KeySound();
+  private keyHaptic: KeyHaptic = new KeyHaptic();
   private clipboard: ClipboardController = new ClipboardController(
     () => this.getUIContext().getHostContext() as common.Context,
     (items: ClipboardItem[]) => {
@@ -226,6 +231,7 @@ struct Keyboard {
   private loadSettings(): void {
     const context: common.Context = this.getUIContext().getHostContext() as common.Context;
     Settings.init(context);
+    this.keySound.prepare(context);
     PrivacyManager.init(context);
     this.incognito = PrivacyManager.isIncognito();
     this.clipboard.refreshPermission();
@@ -430,6 +436,7 @@ struct Keyboard {
 
   // 点符号：未锁定时上屏后回到上一个键盘
   private tapSymbol(item: string): void {
+    this.playKeyFeedback();
     this.dispatch(KeyboardCommand.raw(item));
     this.rememberRecent(Recents.KIND_SYMBOL, item);
     if (!this.symbolLocked) {
@@ -438,6 +445,7 @@ struct Keyboard {
   }
 
   private tapEmoji(item: string): void {
+    this.playKeyFeedback();
     this.dispatch(KeyboardCommand.raw(item));
     this.rememberRecent(Recents.KIND_EMOJI, item);
   }
@@ -637,11 +645,13 @@ struct Keyboard {
   }
 
   private onShiftTap(): void {
+    this.playKeyFeedback();
     this.shift.tap();
     this.syncShift();
   }
 
   private onShiftDoubleTap(): void {
+    this.playKeyFeedback();
     this.shift.doubleTap();
     this.syncShift();
   }
@@ -1023,6 +1033,7 @@ struct Keyboard {
     if (event.touches.length === 0) {
       return;
     }
+    this.playKeyFeedback(this.soundEffectForCommand(command));
     const touch = event.touches[0];
     const area: Area = event.target.area;
     const keyW: number = Number(area.width);
@@ -1143,6 +1154,7 @@ struct Keyboard {
   // 删除键触摸：短按删一个，按住 400ms 后开始以 50ms 间隔连删，抬起立即停止
   private handleDeleteTouch(event: TouchEvent): void {
     if (event.type === TouchType.Down) {
+      this.playKeyFeedback(KeySoundEffect.Delete);
       this.deleteRepeating = false;
       if (this.deleteHoldTimer >= 0) {
         clearTimeout(this.deleteHoldTimer);
@@ -1179,6 +1191,29 @@ struct Keyboard {
       this.deleteRepeatTimer = -1;
     }
     this.deleteRepeating = false;
+  }
+
+  private soundEffectForCommand(command: string): KeySoundEffect {
+    if (command === KeyboardCommand.SPACE) {
+      return KeySoundEffect.Space;
+    }
+    if (command === KeyboardCommand.BACKSPACE) {
+      return KeySoundEffect.Delete;
+    }
+    if (command === KeyboardCommand.RETURN) {
+      return KeySoundEffect.Return;
+    }
+    return KeySoundEffect.Standard;
+  }
+
+  private playKeyFeedback(effect: KeySoundEffect = KeySoundEffect.Standard): void {
+    this.keySound.play(effect);
+    this.keyHaptic.play();
+  }
+
+  private dispatchWithFeedback(command: string): void {
+    this.playKeyFeedback(this.soundEffectForCommand(command));
+    this.dispatch(command);
   }
 
   private resetPress(): void {
@@ -1270,7 +1305,7 @@ struct Keyboard {
                 onDeleteTouch: (event: TouchEvent) => this.handleDeleteTouch(event),
                 onShiftTap: () => this.onShiftTap(),
                 onShiftDoubleTap: () => this.onShiftDoubleTap(),
-                onDispatch: (command: string) => this.dispatch(command)
+                onDispatch: (command: string) => this.dispatchWithFeedback(command)
               })
             } else if (this.layoutMode === LayoutMode.T9) {
               T9Panel({
@@ -1282,7 +1317,7 @@ struct Keyboard {
                   event: TouchEvent, command: string) =>
                   this.handleKeyTouch(keyId, label, choices, initial, event, command),
                 onDeleteTouch: (event: TouchEvent) => this.handleDeleteTouch(event),
-                onDispatch: (command: string) => this.dispatch(command)
+                onDispatch: (command: string) => this.dispatchWithFeedback(command)
               })
             } else {
               KeyGridPanel({
@@ -1299,13 +1334,13 @@ struct Keyboard {
                   event: TouchEvent, command: string) =>
                   this.handleKeyTouch(keyId, label, choices, initial, event, command),
                 onDeleteTouch: (event: TouchEvent) => this.handleDeleteTouch(event),
-                onDispatch: (command: string) => this.dispatch(command)
+                onDispatch: (command: string) => this.dispatchWithFeedback(command)
               })
             }
           } else if (this.panelMode === PanelMode.NUMBER) {
             NumberPanel({
               onDeleteTouch: (event: TouchEvent) => this.handleDeleteTouch(event),
-              onDispatch: (command: string) => this.dispatch(command)
+              onDispatch: (command: string) => this.dispatchWithFeedback(command)
             })
           } else if (this.panelMode === PanelMode.SYMBOLS) {
             SymbolPanel({
@@ -1319,7 +1354,7 @@ struct Keyboard {
                 this.symbolLocked = !this.symbolLocked;
               },
               onDeleteTouch: (event: TouchEvent) => this.handleDeleteTouch(event),
-              onDispatch: (command: string) => this.dispatch(command)
+              onDispatch: (command: string) => this.dispatchWithFeedback(command)
             })
           } else if (this.panelMode === PanelMode.EMOJI) {
             EmojiPanel({
@@ -1329,7 +1364,7 @@ struct Keyboard {
               onPickCategory: (index: number) => this.pickCategory(Recents.KIND_EMOJI, index),
               onTap: (item: string) => this.tapEmoji(item),
               onDeleteTouch: (event: TouchEvent) => this.handleDeleteTouch(event),
-              onDispatch: (command: string) => this.dispatch(command)
+              onDispatch: (command: string) => this.dispatchWithFeedback(command)
             })
           } else if (this.panelMode === PanelMode.LAYOUTS) {
             LayoutsPanel({
@@ -1339,7 +1374,7 @@ struct Keyboard {
           } else if (this.panelMode === PanelMode.SHORTCUTS) {
             ShortcutsPanel({
               items: this.shortcutList,
-              onDispatch: (command: string) => this.dispatch(command),
+              onDispatch: (command: string) => this.dispatchWithFeedback(command),
               onEdit: (item: ShortcutItem) => this.enterShortcutEditor(item),
               onDelete: (item: ShortcutItem) => this.deleteShortcut(item)
             })
@@ -1347,13 +1382,13 @@ struct Keyboard {
             ClipboardPanel({
               items: this.clipboardList,
               granted: this.pasteboardGranted,
-              onDispatch: (command: string) => this.dispatch(command),
+              onDispatch: (command: string) => this.dispatchWithFeedback(command),
               onPaste: () => this.clipboard.readFromSystem()
             })
           } else {
             SettingsPanel({
               incognito: this.incognito,
-              onDispatch: (command: string) => this.dispatch(command),
+              onDispatch: (command: string) => this.dispatchWithFeedback(command),
               onBlocked: () => this.showTip('无痕模式下已禁用该功能')
             })
           }
