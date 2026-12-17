@@ -24,6 +24,7 @@ export struct KeyboardAdjustOverlay {
   };
 
   private adjustHandle: number = ADJUST_HANDLE_NONE;
+  private adjustFingerId: number = -1;
   private adjustStartX: number = 0;
   private adjustStartY: number = 0;
 
@@ -165,34 +166,71 @@ export struct KeyboardAdjustOverlay {
     return ADJUST_HANDLE_NONE;
   }
 
+  private touchList(event: TouchEvent): TouchObject[] {
+    if (event.changedTouches.length > 0) {
+      return event.changedTouches;
+    }
+    return event.touches.length > 0 ? event.touches : [];
+  }
+
   private handleTouch(event: TouchEvent): void {
-    if (event.type === TouchType.Up || event.type === TouchType.Cancel) {
-      if (this.adjustHandle !== ADJUST_HANDLE_NONE) {
+    const touches: TouchObject[] = this.touchList(event);
+    if (touches.length === 0) {
+      // changedTouches 与会话都为空时按单指抬手处理，避免调节手柄状态卡住
+      if ((event.type === TouchType.Up || event.type === TouchType.Cancel) &&
+        event.changedTouches.length === 0 && this.adjustHandle !== ADJUST_HANDLE_NONE) {
         this.adjustHandle = ADJUST_HANDLE_NONE;
+        this.adjustFingerId = -1;
         this.onCommit();
       }
       return;
     }
-    if (event.touches.length === 0) {
-      return;
-    }
-    const touch = event.touches[0];
     if (event.type === TouchType.Down) {
-      const handle: number = this.handleAt(touch.x, touch.y);
-      this.adjustHandle = handle;
-      if (handle === ADJUST_HANDLE_NONE) {
+      if (this.adjustHandle !== ADJUST_HANDLE_NONE) {
         return;
       }
-      this.adjustStartX = touch.displayX;
-      this.adjustStartY = touch.displayY;
-      this.controller.beginDrag();
+      for (const touch of touches) {
+        const handle: number = this.handleAt(touch.x, touch.y);
+        if (handle === ADJUST_HANDLE_NONE) {
+          continue;
+        }
+        this.adjustFingerId = touch.id;
+        this.adjustHandle = handle;
+        this.adjustStartX = touch.displayX;
+        this.adjustStartY = touch.displayY;
+        this.controller.beginDrag();
+        return;
+      }
       return;
     }
-    if (event.type !== TouchType.Move || this.adjustHandle === ADJUST_HANDLE_NONE) {
+    if (this.adjustHandle === ADJUST_HANDLE_NONE) {
       return;
     }
-    const dx: number = touch.displayX - this.adjustStartX;
-    const dy: number = touch.displayY - this.adjustStartY;
+    // 只跟踪按下时命中手柄的那根手指，其他手指的移动与抬起不干扰调节
+    let matched: TouchObject | undefined = undefined;
+    for (const touch of touches) {
+      if (touch.id === this.adjustFingerId) {
+        matched = touch;
+        break;
+      }
+    }
+    if (matched === undefined && event.changedTouches.length === 0 && event.touches.length > 0) {
+      matched = event.touches[0];
+    }
+    if (matched === undefined) {
+      return;
+    }
+    if (event.type === TouchType.Up || event.type === TouchType.Cancel) {
+      this.adjustHandle = ADJUST_HANDLE_NONE;
+      this.adjustFingerId = -1;
+      this.onCommit();
+      return;
+    }
+    if (event.type !== TouchType.Move) {
+      return;
+    }
+    const dx: number = matched.displayX - this.adjustStartX;
+    const dy: number = matched.displayY - this.adjustStartY;
     if (this.adjustHandle === ADJUST_HANDLE_HEIGHT) {
       this.controller.dragByHeight(dy);
     } else if (this.adjustHandle === ADJUST_HANDLE_LEFT) {

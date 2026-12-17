@@ -11,9 +11,10 @@ export struct QwertyPanel {
   @Prop englishMode: boolean = false;
   @Prop shiftOn: boolean = false;
   @Prop shiftLock: boolean = false;
-  @Prop pressedKey: string = '';
+  @Prop pressedKeys: string[] = [];
   @Prop mnemonics: string[] = [];
   @State shiftPressed: boolean = false;
+  private shiftFingers: Set<number> = new Set<number>();
   onKeyTouch: (keyId: string, label: string, choices: string[], initial: number,
     event: TouchEvent, command: string) => void = () => {
   };
@@ -120,7 +121,7 @@ export struct QwertyPanel {
     .height('100%')
     .justifyContent(FlexAlign.Center)
     .borderRadius(6)
-    .backgroundColor(this.pressedKey === `q-${key}` ? KEY_PRESSED : KEY_BG)
+    .backgroundColor(this.pressedKeys.indexOf(`q-${key}`) >= 0 ? KEY_PRESSED : KEY_BG)
     .margin({ left: 2, right: 2 })
     .onTouch((event: TouchEvent) => this.onKeyTouch(`q-${key}`, this.keyLabel(key),
       this.keyChoices(key).chars, this.keyChoices(key).initial, event, KeyboardCommand.char(key)))
@@ -180,7 +181,7 @@ export struct QwertyPanel {
     .height('100%')
     .justifyContent(FlexAlign.Center)
     .borderRadius(6)
-    .backgroundColor(this.pressedKey === 'space' ? KEY_PRESSED : KEY_BG)
+    .backgroundColor(this.pressedKeys.indexOf('space') >= 0 ? KEY_PRESSED : KEY_BG)
     .margin({ left: 2, right: 2 })
     .onTouch((event: TouchEvent) => this.onKeyTouch('space', '', ['0'], 0, event,
       KeyboardCommand.SPACE))
@@ -248,12 +249,26 @@ export struct QwertyPanel {
         TapGesture({ count: 1 }).onAction(() => this.onShiftTap())
       )
     )
-    .onTouch((event: TouchEvent) => {
-      if (event.type === TouchType.Down) {
-        this.shiftPressed = true;
-      } else if (event.type === TouchType.Up || event.type === TouchType.Cancel) {
-        this.shiftPressed = false;
+    .onTouch((event: TouchEvent) => this.onShiftTouch(event))
+  }
+
+  private onShiftTouch(event: TouchEvent): void {
+    if (event.changedTouches.length > 0) {
+      for (const touch of event.changedTouches) {
+        if (event.type === TouchType.Down) {
+          this.shiftFingers.add(touch.id);
+        } else if (event.type === TouchType.Up || event.type === TouchType.Cancel) {
+          this.shiftFingers.delete(touch.id);
+        }
       }
-    })
+      this.shiftPressed = this.shiftFingers.size > 0;
+      return;
+    }
+    if (event.type === TouchType.Down) {
+      this.shiftPressed = true;
+    } else if (event.type === TouchType.Up || event.type === TouchType.Cancel) {
+      this.shiftFingers.clear();
+      this.shiftPressed = false;
+    }
   }
 }

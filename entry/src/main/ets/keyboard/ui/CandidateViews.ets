@@ -97,7 +97,7 @@ export struct CandidateExpandPanel {
   };
 
   private scroller: Scroller = new Scroller();
-  @State pressedIndex: number = -1;
+  @State pressedIndices: number[] = [];
   @State gridWidth: number = 0;
   @State gridHeight: number = 0;
   @State contentHeight: number = 0;
@@ -109,7 +109,7 @@ export struct CandidateExpandPanel {
   onResetToken(): void {
     this.pendingGrowScroll = false;
     this.loadingMore = false;
-    this.pressedIndex = -1;
+    this.pressedIndices = [];
     this.scroller.scrollEdge(Edge.Top);
   }
 
@@ -153,7 +153,7 @@ export struct CandidateExpandPanel {
                   .layoutWeight(1)
                   .height(this.rowHeight())
                   .textAlign(TextAlign.Center)
-                  .backgroundColor(this.pressedIndex === cell.index ? KEY_PRESSED : KEY_BG)
+                  .backgroundColor(this.pressedIndices.indexOf(cell.index) >= 0 ? KEY_PRESSED : KEY_BG)
                   .border({
                     width: { right: colIndex === row.length - 1 ? 0 : 0.5, bottom: 0.5 },
                     color: DIVIDING_LINE
@@ -163,12 +163,12 @@ export struct CandidateExpandPanel {
                     GestureGroup(GestureMode.Exclusive,
                       LongPressGesture({ repeat: false, duration: 400 })
                         .onAction(() => {
-                          this.pressedIndex = -1;
+                          this.releasePress(cell.index);
                           this.onCandidateLongPress(cell.index);
                         }),
                       TapGesture()
                         .onAction(() => {
-                          this.pressedIndex = -1;
+                          this.releasePress(cell.index);
                           this.onCandidate(cell.index);
                         })
                     )
@@ -315,12 +315,22 @@ export struct CandidateExpandPanel {
 
   private trackPress(index: number, event: TouchEvent): void {
     if (event.type === TouchType.Down) {
-      this.pressedIndex = index;
+      if (this.pressedIndices.indexOf(index) < 0) {
+        this.pressedIndices = this.pressedIndices.concat(index);
+      }
     } else if (event.type === TouchType.Up || event.type === TouchType.Cancel) {
-      if (this.pressedIndex === index) {
-        this.pressedIndex = -1;
+      this.releasePress(index);
+    }
+  }
+
+  private releasePress(index: number): void {
+    const next: number[] = [];
+    for (const value of this.pressedIndices) {
+      if (value !== index) {
+        next.push(value);
       }
     }
+    this.pressedIndices = next;
   }
 
   // 网格排布对齐 iOS YYICandidateCollectionViewLayout：按 4 列基准宽给每格定列跨度，装满 4 列换行

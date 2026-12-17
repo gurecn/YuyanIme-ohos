@@ -17,7 +17,7 @@ export struct T9Panel {
   @Prop pinyinList: string[] = [];
   @Prop pinyinCode: string = '';
   @Prop englishMode: boolean = false;
-  @Prop pressedKey: string = '';
+  @Prop pressedKeys: string[] = [];
   onKeyTouch: (keyId: string, label: string, choices: string[], initial: number,
     event: TouchEvent, command: string) => void = () => {
   };
@@ -130,7 +130,7 @@ export struct T9Panel {
     .height('100%')
     .justifyContent(FlexAlign.Center)
     .borderRadius(6)
-    .backgroundColor(this.pressedKey === `t9-${index}` ? KEY_PRESSED : KEY_BG)
+    .backgroundColor(this.pressedKeys.indexOf(`t9-${index}`) >= 0 ? KEY_PRESSED : KEY_BG)
     .onTouch((event: TouchEvent) => this.onKeyTouch(`t9-${index}`,
       index === 0 ? '' : T9_DIGITS[index - 1], this.t9Choices(index), T9_INITIAL[index],
       event, KeyboardCommand.grid(index)))
@@ -201,7 +201,7 @@ export struct T9Panel {
     .height('100%')
     .justifyContent(FlexAlign.Center)
     .borderRadius(6)
-    .backgroundColor(this.pressedKey === 'space' ? KEY_PRESSED : KEY_BG)
+    .backgroundColor(this.pressedKeys.indexOf('space') >= 0 ? KEY_PRESSED : KEY_BG)
     .onTouch((event: TouchEvent) => this.onKeyTouch('space', '', ['0'], 0, event,
       KeyboardCommand.SPACE))
   }

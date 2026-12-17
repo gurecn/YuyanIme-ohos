@@ -80,7 +80,7 @@ export struct SymbolPanel {
   };
 
   private scroller: Scroller = new Scroller();
-  @State pressedIndex: number = -1;
+  @State pressedIndices: number[] = [];
   @State gridHeight: number = 0;
 
   build() {
@@ -96,10 +96,10 @@ export struct SymbolPanel {
                 .width(this.cellWidth(item))
                 .height(this.cellHeight())
                 .textAlign(TextAlign.Center)
-                .backgroundColor(this.pressedIndex === index ? KEY_PRESSED : KEY_BG)
+                .backgroundColor(this.pressedIndices.indexOf(index) >= 0 ? KEY_PRESSED : KEY_BG)
                 .onTouch((event: TouchEvent) => this.trackPress(index, event))
                 .onClick(() => {
-                  this.pressedIndex = -1;
+                  this.releasePress(index);
                   this.onTap(item);
                 })
             }, (item: string, index: number) => `sym-${this.category}-${index}-${item}`)
@@ -190,12 +190,22 @@ export struct SymbolPanel {
 
   private trackPress(index: number, event: TouchEvent): void {
     if (event.type === TouchType.Down) {
-      this.pressedIndex = index;
+      if (this.pressedIndices.indexOf(index) < 0) {
+        this.pressedIndices = this.pressedIndices.concat(index);
+      }
     } else if (event.type === TouchType.Up || event.type === TouchType.Cancel) {
-      if (this.pressedIndex === index) {
-        this.pressedIndex = -1;
+      this.releasePress(index);
+    }
+  }
+
+  private releasePress(index: number): void {
+    const next: number[] = [];
+    for (const value of this.pressedIndices) {
+      if (value !== index) {
+        next.push(value);
       }
     }
+    this.pressedIndices = next;
   }
 
   // 锁定键：锁住后点符号不回到字母键盘
@@ -236,7 +246,7 @@ export struct EmojiPanel {
   };
 
   private scroller: Scroller = new Scroller();
-  @State pressedIndex: number = -1;
+  @State pressedIndices: number[] = [];
   @State gridWidth: number = 0;
   @State gridHeight: number = 0;
 
@@ -257,10 +267,10 @@ export struct EmojiPanel {
                   .width(this.cellWidth())
                   .height(this.cellHeight())
                   .textAlign(TextAlign.Center)
-                  .backgroundColor(this.pressedIndex === index ? KEY_PRESSED : '#00000000')
+                  .backgroundColor(this.pressedIndices.indexOf(index) >= 0 ? KEY_PRESSED : '#00000000')
                   .onTouch((event: TouchEvent) => this.trackPress(index, event))
                   .onClick(() => {
-                    this.pressedIndex = -1;
+                    this.releasePress(index);
                     this.onTap(item);
                   })
               }
@@ -356,11 +366,21 @@ export struct EmojiPanel {
 
   private trackPress(index: number, event: TouchEvent): void {
     if (event.type === TouchType.Down) {
-      this.pressedIndex = index;
+      if (this.pressedIndices.indexOf(index) < 0) {
+        this.pressedIndices = this.pressedIndices.concat(index);
+      }
     } else if (event.type === TouchType.Up || event.type === TouchType.Cancel) {
-      if (this.pressedIndex === index) {
-        this.pressedIndex = -1;
+      this.releasePress(index);
+    }
+  }
+
+  private releasePress(index: number): void {
+    const next: number[] = [];
+    for (const value of this.pressedIndices) {
+      if (value !== index) {
+        next.push(value);
       }
     }
+    this.pressedIndices = next;
   }
 }

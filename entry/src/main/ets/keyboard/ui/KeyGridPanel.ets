@@ -15,9 +15,10 @@ export struct KeyGridPanel {
   @Prop pinyinList: string[] = [];
   @Prop pinyinCode: string = '';
   @Prop englishMode: boolean = false;
-  @Prop pressedKey: string = '';
+  @Prop pressedKeys: string[] = [];
   // 主键区里的删除键没有按下态来源（不走气泡通道），自己记一份
   @State gridDeletePressed: boolean = false;
+  private gridDeleteFingers: Set<number> = new Set<number>();
   onKeyTouch: (keyId: string, label: string, choices: string[], initial: number,
     event: TouchEvent, command: string) => void = () => {
   };
@@ -149,16 +150,30 @@ export struct KeyGridPanel {
     .onTouch((event: TouchEvent) => {
       // 乱序17 把删除并进了主键区，长按连删的触摸走删除通道
       if (this.isDelete(key)) {
-        if (event.type === TouchType.Down) {
-          this.gridDeletePressed = true;
-        } else if (event.type === TouchType.Up || event.type === TouchType.Cancel) {
-          this.gridDeletePressed = false;
-        }
-        this.onDeleteTouch(event);
+        this.onGridDeleteTouch(event);
       } else {
         this.onKeyTouch(`grid-${index}`, key.label, [], 0, event, key.command);
       }
     })
+  }
+
+  private onGridDeleteTouch(event: TouchEvent): void {
+    if (event.changedTouches.length > 0) {
+      for (const touch of event.changedTouches) {
+        if (event.type === TouchType.Down) {
+          this.gridDeleteFingers.add(touch.id);
+        } else if (event.type === TouchType.Up || event.type === TouchType.Cancel) {
+          this.gridDeleteFingers.delete(touch.id);
+        }
+      }
+      this.gridDeletePressed = this.gridDeleteFingers.size > 0;
+    } else if (event.type === TouchType.Down) {
+      this.gridDeletePressed = true;
+    } else if (event.type === TouchType.Up || event.type === TouchType.Cancel) {
+      this.gridDeleteFingers.clear();
+      this.gridDeletePressed = false;
+    }
+    this.onDeleteTouch(event);
   }
 
   private isDelete(key: GridKey): boolean {
@@ -166,7 +181,7 @@ export struct KeyGridPanel {
   }
 
   private deletePressed(key: GridKey, index: number): boolean {
-    return this.isDelete(key) ? this.gridDeletePressed : this.pressedKey === `grid-${index}`;
+    return this.isDelete(key) ? this.gridDeletePressed : this.pressedKeys.indexOf(`grid-${index}`) >= 0;
   }
 
   // 删除键是触摸键（长按连删），其余是点击键
@@ -236,7 +251,7 @@ export struct KeyGridPanel {
     .height('100%')
     .justifyContent(FlexAlign.Center)
     .borderRadius(6)
-    .backgroundColor(this.pressedKey === 'space' ? KEY_PRESSED : KEY_BG)
+    .backgroundColor(this.pressedKeys.indexOf('space') >= 0 ? KEY_PRESSED : KEY_BG)
     .onTouch((event: TouchEvent) => this.onKeyTouch('space', '', ['0'], 0, event,
       KeyboardCommand.SPACE))
   }

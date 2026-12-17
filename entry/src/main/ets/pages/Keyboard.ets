@@ -69,6 +69,27 @@ class EditorSink implements TextSink {
 
 // 键盘面板只负责渲染与手势/气泡，输入逻辑按布局委托给 BaseKeyboard 子类，
 // 按键通过 KeyboardCommand 命令字符串回传，新增布局无需改页面
+// 单根手指的一次按键会话：多指同时按下时各自记录状态，互不覆盖
+class PressSession {
+  fingerId: number = -1;
+  keyId: string = '';
+  label: string = '';
+  command: string = '';
+  choices: string[] = [];
+  initial: number = 0;
+  startX: number = 0;
+  startY: number = 0;
+  keyX: number = 0;
+  keyY: number = 0;
+  keyW: number = 48;
+  bubbleVisible: boolean = false;
+  moved: boolean = false;
+  long: boolean = false;
+  choiceChars: string[] = [];
+  choiceIndex: number = 0;
+  timer: number = -1;
+  cursor: SpaceCursorGesture | null = null;
+}
 @Entry
 @Component
 struct Keyboard {
@@ -109,7 +130,8 @@ struct Keyboard {
   @State symbolLocked: boolean = false;
   @State emojiGroups: GridGroup[] = [];
   @State emojiCategory: number = 0;
-  @State pressedKey: string = '';
+  // 当前被按住的键（多指可同时有多个），面板据此渲染按下态
+  @State pressedKeys: string[] = [];
   // 展开期间的编码快照：编码变化说明候选换了一批，同时递增 resetToken 让网格回到顶部
   private expandComposition: string = '';
   @State expandResetToken: number = 0;
@@ -118,6 +140,7 @@ struct Keyboard {
   @State bubbleLabel: string = '';
   @State bubbleX: number = 0;
   @State bubbleY: number = 0;
+  @State bubbleWidth: number = 44;
   @State choiceVisible: boolean = false;
   @State choiceChars: string[] = [];
   @State choiceIndex: number = 0;
@@ -130,9 +153,6 @@ struct Keyboard {
   // 键盘调节：页面只保留开关与窗口刷新，几何与拖动状态在 controller
   @State adjustMode: boolean = false;
   private adjust: KeyboardAdjustController = new KeyboardAdjustController();
-  private spaceCursor: SpaceCursorGesture = new SpaceCursorGesture((dir: number) => {
-    this.keyboard.moveCursor(dir);
-  });
   private appliedAdjustHeight: number = -1;
   private panelTop: number = 0;
   @StorageProp('rimeReady') @Watch('onEngineReady') rimeReady: boolean = false;
@@ -155,17 +175,10 @@ struct Keyboard {
   // 内容框横向滚动器与可视宽度（vp），用于让光标始终可见
   private contentScroller: Scroller = new Scroller();
   private contentFieldWidth: number = 0;
-  private pressTimer: number = -1;
-  private pressStartX: number = 0;
-  private pressStartY: number = 0;
-  private pressKeyX: number = 0;
-  private pressKeyY: number = 0;
-  private pressKeyW: number = 48;
-  private pressMoved: boolean = false;
-  private pressLong: boolean = false;
-  private pressChoices: string[] = [];
-  private pressInitial: number = 0;
-  private pressCommand: string = '';
+  // 每根手指的按键会话（触控 id 为键），多指重叠按下互不覆盖
+  private pressFingers: Map<number, PressSession> = new Map<number, PressSession>();
+  // 当前按在删除键上的手指
+  private deleteFingers: Set<number> = new Set<number>();
   // 删除键长按连删：按住 400ms 后每 50ms 删一次
   private deleteHoldTimer: number = -1;
   private deleteRepeatTimer: number = -1;
@@ -219,12 +232,7 @@ struct Keyboard {
   aboutToDisappear(): void {
     this.ability.off('inputStart', this.inputStartHandler);
     Settings.removeListener(this.settingsListener);
-    if (this.pressTimer >= 0) {
-      clearTimeout(this.pressTimer);
-      this.pressTimer = -1;
-    }
-    this.stopDeleteRepeat();
-    this.spaceCursor.cancel();
+    this.resetTouches();
     this.clipboard.stopWatch();
   }
 
@@ -237,7 +245,6 @@ struct Keyboard {
     this.clipboard.refreshPermission();
     this.candidateFontSize = Settings.getCandidateFontSize();
     this.keyBubbleOn = Settings.getKeyBubble();
-    this.spaceCursor.configure(Settings.getSpaceSwipeMoveCursor(), Settings.getSwipeMoveCursorSpeed());
     // 英文是临时态，面板始终按全键渲染，避免与英文 schema 不一致
     this.layoutMode = this.englishMode ? LayoutMode.QWERTY : BaseKeyboard.modeOf(Settings.getLayout());
     this.syncContentInsets();
@@ -257,6 +264,7 @@ struct Keyboard {
 
   // 布局/语言变化时清空组合再切换实例，避免九键拼音残留在全键上
   private reloadKeyboard(): void {
+    this.resetTouches();
     if (RimeEngine.isPrepared()) {
       RimeEngine.clearComposition();
     }
@@ -326,6 +334,7 @@ struct Keyboard {
       this.closeCandidatePanel();
       return;
     }
+    this.resetTouches();
     this.candidatesExpanded = true;
     this.expandComposition = '';
     this.keyboard.openCandidatePanel();
@@ -336,6 +345,7 @@ struct Keyboard {
     if (!this.candidatesExpanded) {
       return;
     }
+    this.resetTouches();
     this.candidatesExpanded = false;
     this.expandComposition = '';
     this.keyboard.closeCandidatePanel();
@@ -397,6 +407,7 @@ struct Keyboard {
     if (this.panelMode === mode) {
       return;
     }
+    this.resetTouches();
     this.panelHistory.push(this.panelMode);
     if (this.panelHistory.length > 6) {
       this.panelHistory.shift();
@@ -406,12 +417,14 @@ struct Keyboard {
 
   // 编辑常用语时 123/符号 只是临时键盘，返回只切面板、不退出编辑器
   private backToPreviousPanel(): void {
+    this.resetTouches();
     const previous: PanelMode | undefined = this.panelHistory.pop();
     this.panelMode = previous === undefined ? PanelMode.LETTERS : previous;
   }
 
   // 回到字母键盘并清空切换栈：切布局、退出设置等场景不希望返回键再跳回旧面板
   private closeGridPanels(): void {
+    this.resetTouches();
     this.panelHistory = [];
     this.panelMode = PanelMode.LETTERS;
   }
@@ -706,6 +719,7 @@ struct Keyboard {
   private toggleSettingsPanel(): void {
     const wasEditing: boolean = this.shortcutEditing;
     this.exitShortcutEditor();
+    this.resetTouches();
     this.panelHistory = [];
     this.panelMode = wasEditing ? PanelMode.LETTERS : PanelMode.SETTINGS;
   }
@@ -719,6 +733,7 @@ struct Keyboard {
 
   // 常用语编辑：上屏改投到当前字段，目标应用不收到任何文字
   private enterShortcutEditor(item?: ShortcutItem): void {
+    this.resetTouches();
     this.keyboard.resetComposition();
     this.englishBeforeEditor = this.englishMode;
     this.editor.begin(item);
@@ -736,6 +751,7 @@ struct Keyboard {
     if (!this.shortcutEditing) {
       return;
     }
+    this.resetTouches();
     this.shortcutEditing = false;
     this.setEnglishMode(this.englishBeforeEditor);
     this.keyboard.setTextSink(undefined);
@@ -975,7 +991,7 @@ struct Keyboard {
   // ---- 键盘调节 ----
   private enterKeyboardAdjust(): void {
     if (this.adjustMode) return;
-    this.resetPress();
+    this.resetTouches();
     this.exitShortcutEditor();
     this.closeCandidatePanel();
     this.adjust.load();
@@ -990,6 +1006,7 @@ struct Keyboard {
     if (!this.adjustMode) return;
     this.adjust.persist();
     this.adjustMode = false;
+    this.resetTouches();
     this.syncContentInsets();
     this.panelMode = PanelMode.LETTERS;
   }
@@ -999,6 +1016,7 @@ struct Keyboard {
     if (!this.adjustMode) return;
     this.adjust.persist();
     this.adjustMode = false;
+    this.resetTouches();
     this.syncContentInsets();
   }
 
@@ -1015,6 +1033,13 @@ struct Keyboard {
     this.applyAdjustGeometry();
   }
 
+  private touchList(event: TouchEvent): TouchObject[] {
+    if (event.changedTouches.length > 0) {
+      return event.changedTouches;
+    }
+    return event.touches.length > 0 ? event.touches : [];
+  }
+
   private handleKeyTouch(keyId: string, label: string, choices: string[], initial: number,
     event: TouchEvent, command: string): void {
     if (event.type === TouchType.Down) {
@@ -1022,163 +1047,372 @@ struct Keyboard {
     } else if (event.type === TouchType.Move) {
       this.onKeyMove(event);
     } else if (event.type === TouchType.Up) {
-      this.onKeyUp();
+      this.onKeyUp(keyId, event);
     } else if (event.type === TouchType.Cancel) {
-      this.onKeyCancel();
+      this.onKeyCancel(keyId, event);
     }
   }
 
   private onKeyDown(keyId: string, label: string, choices: string[], initial: number,
     event: TouchEvent, command: string): void {
-    if (event.touches.length === 0) {
+    const touches: TouchObject[] = this.touchList(event);
+    if (touches.length === 0) {
+      return;
+    }
+    const fresh: TouchObject[] = [];
+    for (const touch of touches) {
+      if (event.changedTouches.length > 0 || !this.pressFingers.has(touch.id)) {
+        fresh.push(touch);
+      }
+    }
+    if (fresh.length === 0) {
       return;
     }
     this.playKeyFeedback(this.soundEffectForCommand(command));
-    const touch = event.touches[0];
     const area: Area = event.target.area;
+    for (const touch of fresh) {
+      this.startPress(touch, area, keyId, label, choices, initial, command);
+    }
+    this.syncPressedUi();
+  }
+
+  private startPress(touch: TouchObject, area: Area, keyId: string, label: string, choices: string[],
+    initial: number, command: string): void {
+    const existing: PressSession | undefined = this.pressFingers.get(touch.id);
+    if (existing !== undefined) {
+      this.endPressTimer(existing);
+      if (existing.cursor !== null) {
+        existing.cursor.cancel();
+      }
+      this.pressFingers.delete(touch.id);
+    }
+    const press: PressSession = new PressSession();
+    press.fingerId = touch.id;
+    press.keyId = keyId;
+    press.label = label;
+    press.command = command;
+    press.choices = choices.slice();
+    press.initial = initial;
+    press.startX = touch.windowX;
+    press.startY = touch.windowY;
     const keyW: number = Number(area.width);
     if (keyW > 0) {
-      this.pressKeyX = Number(area.globalPosition.x) - this.contentLeft;
-      this.pressKeyY = Number(area.globalPosition.y) - this.panelTop;
-      this.pressKeyW = keyW;
+      press.keyX = Number(area.globalPosition.x) - this.contentLeft;
+      press.keyY = Number(area.globalPosition.y) - this.panelTop;
+      press.keyW = keyW;
     } else {
-      this.pressKeyX = touch.windowX - this.contentLeft - 24;
-      this.pressKeyY = touch.windowY - this.panelTop - 40;
-      this.pressKeyW = 48;
+      press.keyX = touch.windowX - this.contentLeft - 24;
+      press.keyY = touch.windowY - this.panelTop - 40;
+      press.keyW = 48;
     }
-    this.pressedKey = keyId;
-    this.pressCommand = command;
-    this.pressChoices = choices;
-    this.pressInitial = initial;
-    this.pressStartX = touch.windowX;
-    this.pressStartY = touch.windowY;
-    this.pressMoved = false;
-    this.pressLong = false;
-    this.choiceVisible = false;
-    this.bubbleLabel = label;
-    const width: number = Math.max(this.pressKeyW + 16, 44);
-    this.bubbleX = this.clamp(this.pressKeyX + (this.pressKeyW - width) / 2, 4, this.contentWidth - width - 4);
-    this.bubbleY = Math.max(2, this.pressKeyY - 58);
-    this.bubbleVisible = label.length > 0 && this.keyBubbleOn;
-    if (this.pressTimer >= 0) {
-      clearTimeout(this.pressTimer);
+    press.bubbleVisible = label.length > 0 && this.keyBubbleOn;
+    if (press.choices.length > 0) {
+      press.timer = setTimeout(() => this.startChoice(touch.id), 350);
     }
-    this.pressTimer = setTimeout(() => this.startChoice(keyId), 350);
     if (keyId === 'space') {
-      this.spaceCursor.begin(touch.windowX - this.contentLeft, touch.windowY - this.panelTop);
+      press.cursor = this.openSpaceCursor();
+      press.cursor.begin(touch.windowX - this.contentLeft, touch.windowY - this.panelTop);
+    }
+    this.pressFingers.set(touch.id, press);
+  }
+
+  private openSpaceCursor(): SpaceCursorGesture {
+    const cursor: SpaceCursorGesture = new SpaceCursorGesture((dir: number) => {
+      this.keyboard.moveCursor(dir);
+    });
+    cursor.configure(Settings.getSpaceSwipeMoveCursor(), Settings.getSwipeMoveCursorSpeed());
+    return cursor;
+  }
+
+  private endPressTimer(press: PressSession): void {
+    if (press.timer >= 0) {
+      clearTimeout(press.timer);
+      press.timer = -1;
     }
   }
 
-  private onSpaceSwipeEngage(): void {
-    if (this.pressTimer >= 0) {
-      clearTimeout(this.pressTimer);
-      this.pressTimer = -1;
-    }
-    this.pressLong = false;
-    this.pressMoved = true;
-    this.bubbleVisible = false;
-    this.choiceVisible = false;
-    this.choiceChars = [];
+  private onSpaceSwipeEngage(press: PressSession): void {
+    this.endPressTimer(press);
+    press.long = false;
+    press.moved = true;
+    press.bubbleVisible = false;
+    press.choiceChars = [];
+    this.syncPressedUi();
   }
 
-  private startChoice(keyId: string): void {
-    this.pressTimer = -1;
-    if (this.pressedKey !== keyId || this.pressChoices.length === 0) {
+  private startChoice(fingerId: number): void {
+    const press: PressSession | undefined = this.pressFingers.get(fingerId);
+    if (press === undefined) {
       return;
     }
-    this.pressLong = true;
-    this.bubbleVisible = false;
-    this.choiceChars = this.pressChoices;
-    this.choiceIndex = this.pressInitial;
-    this.choiceVisible = true;
-    const width: number = this.pressChoices.length * 34 + 8;
-    this.bubbleX = this.clamp(this.pressKeyX + (this.pressKeyW - width) / 2, 4, this.contentWidth - width - 4);
-    this.bubbleY = Math.max(2, this.pressKeyY - 58);
+    press.timer = -1;
+    if (press.moved || press.choices.length === 0) {
+      return;
+    }
+    press.long = true;
+    press.choiceChars = press.choices;
+    press.choiceIndex = press.initial;
+    this.syncPressedUi();
   }
 
   private onKeyMove(event: TouchEvent): void {
-    if (event.touches.length === 0) {
-      return;
-    }
-    const touch = event.touches[0];
-    if (this.pressedKey === 'space' && this.spaceCursor.isEnabled()) {
-      const handled: boolean = this.spaceCursor.move(touch.windowX - this.contentLeft,
-        touch.windowY - this.panelTop, this.contentWidth, () => this.onSpaceSwipeEngage());
-      if (handled) {
-        return;
+    const touches: TouchObject[] = this.touchList(event);
+    for (const touch of touches) {
+      const press: PressSession | undefined = this.pressFingers.get(touch.id);
+      if (press === undefined) {
+        continue;
       }
-    }
-    if (this.pressLong && this.choiceChars.length > 0) {
-      const index: number = Math.floor((touch.windowX - this.contentLeft - this.bubbleX) / 34);
-      this.choiceIndex = this.clamp(index, 0, this.choiceChars.length - 1);
-      return;
-    }
-    if (Math.abs(touch.windowX - this.pressStartX) > 24 ||
-      Math.abs(touch.windowY - this.pressStartY) > 24) {
-      this.pressMoved = true;
-      this.bubbleVisible = false;
+      if (press.cursor !== null && press.cursor.isEnabled()) {
+        const handled: boolean = press.cursor.move(touch.windowX - this.contentLeft,
+          touch.windowY - this.panelTop, this.contentWidth, () => this.onSpaceSwipeEngage(press));
+        if (handled) {
+          continue;
+        }
+      }
+      if (press.long && press.choiceChars.length > 0) {
+        const width: number = press.choiceChars.length * 34 + 8;
+        const choiceX: number = this.clamp(press.keyX + (press.keyW - width) / 2, 4,
+          this.contentWidth - width - 4);
+        const index: number = Math.floor((touch.windowX - this.contentLeft - choiceX) / 34);
+        const next: number = this.clamp(index, 0, press.choiceChars.length - 1);
+        if (next !== press.choiceIndex) {
+          press.choiceIndex = next;
+          this.syncPressedUi();
+        }
+        continue;
+      }
+      if (!press.moved && (Math.abs(touch.windowX - press.startX) > 24 ||
+        Math.abs(touch.windowY - press.startY) > 24)) {
+        press.moved = true;
+        press.bubbleVisible = false;
+        this.syncPressedUi();
+      }
     }
   }
 
-  private onKeyUp(): void {
-    if (this.pressTimer >= 0) {
-      clearTimeout(this.pressTimer);
-      this.pressTimer = -1;
+  private releaseIds(event: TouchEvent, keyId: string): number[] {
+    const ids: number[] = [];
+    if (event.changedTouches.length > 0) {
+      for (const touch of event.changedTouches) {
+        ids.push(touch.id);
+      }
+      return ids;
     }
-    const swiped: boolean = this.spaceCursor.end();
-    const wasLong: boolean = this.pressLong;
-    const choice: string =
-      wasLong && this.choiceChars.length > 0 ? this.choiceChars[this.choiceIndex] : '';
-    const command: string = this.pressCommand;
-    const moved: boolean = this.pressMoved;
-    this.resetPress();
-    if (swiped) return;
+    // 缺少 changedTouches 时按键 id 兜底取出该键上的所有手指，避免残留会话
+    this.pressFingers.forEach((press: PressSession, id: number) => {
+      if (press.keyId === keyId) {
+        ids.push(id);
+      }
+    });
+    return ids;
+  }
+
+  private onKeyUp(keyId: string, event: TouchEvent): void {
+    const ids: number[] = this.releaseIds(event, keyId);
+    for (const id of ids) {
+      const press: PressSession | undefined = this.pressFingers.get(id);
+      if (press === undefined) {
+        continue;
+      }
+      this.pressFingers.delete(id);
+      this.finishPress(press, true);
+    }
+    this.syncPressedUi();
+  }
+
+  private finishPress(press: PressSession, commit: boolean): void {
+    this.endPressTimer(press);
+    const swiped: boolean = press.cursor !== null ? press.cursor.end() : false;
+    const wasLong: boolean = press.long;
+    const choice: string = wasLong && press.choiceChars.length > 0 ?
+      press.choiceChars[press.choiceIndex] : '';
+    if (!commit || swiped) {
+      return;
+    }
     if (wasLong) {
       if (choice.length > 0) {
         this.dispatch(KeyboardCommand.raw(choice));
       }
-    } else if (!moved && command.length > 0) {
-      this.dispatch(command);
+    } else if (!press.moved && press.command.length > 0) {
+      this.dispatch(press.command);
     }
   }
 
-  private onKeyCancel(): void {
-    if (this.pressTimer >= 0) {
-      clearTimeout(this.pressTimer);
-      this.pressTimer = -1;
+  private onKeyCancel(keyId: string, event: TouchEvent): void {
+    const ids: number[] = this.releaseIds(event, keyId);
+    for (const id of ids) {
+      const press: PressSession | undefined = this.pressFingers.get(id);
+      if (press === undefined) {
+        continue;
+      }
+      this.pressFingers.delete(id);
+      this.finishPress(press, false);
     }
-    this.spaceCursor.cancel();
-    this.resetPress();
+    this.syncPressedUi();
   }
 
-  // 删除键触摸：短按删一个，按住 400ms 后开始以 50ms 间隔连删，抬起立即停止
+  private syncPressedUi(): void {
+    const keys: string[] = [];
+    let choiceOwner: PressSession | null = null;
+    let tapOwner: PressSession | null = null;
+    this.pressFingers.forEach((press: PressSession) => {
+      if (keys.indexOf(press.keyId) < 0) {
+        keys.push(press.keyId);
+      }
+      if (press.long && press.choiceChars.length > 0) {
+        choiceOwner = press;
+      } else if (press.bubbleVisible && press.label.length > 0) {
+        tapOwner = press;
+      }
+    });
+    this.pressedKeys = keys;
+    if (choiceOwner !== null) {
+      const owner: PressSession = choiceOwner;
+      const width: number = owner.choiceChars.length * 34 + 8;
+      this.bubbleVisible = false;
+      this.choiceChars = owner.choiceChars.slice();
+      this.choiceIndex = owner.choiceIndex;
+      this.choiceVisible = true;
+      this.bubbleX = this.clamp(owner.keyX + (owner.keyW - width) / 2, 4, this.contentWidth - width - 4);
+      this.bubbleY = Math.max(2, owner.keyY - 58);
+      return;
+    }
+    if (tapOwner !== null) {
+      const owner: PressSession = tapOwner;
+      const width: number = Math.max(owner.keyW + 16, 44);
+      this.choiceVisible = false;
+      this.choiceChars = [];
+      this.choiceIndex = 0;
+      this.bubbleLabel = owner.label;
+      this.bubbleWidth = width;
+      this.bubbleX = this.clamp(owner.keyX + (owner.keyW - width) / 2, 4, this.contentWidth - width - 4);
+      this.bubbleY = Math.max(2, owner.keyY - 58);
+      this.bubbleVisible = true;
+      return;
+    }
+    this.bubbleVisible = false;
+    this.choiceVisible = false;
+    this.choiceChars = [];
+    this.choiceIndex = 0;
+  }
+
+  private cancelAllPresses(): void {
+    this.pressFingers.forEach((press: PressSession) => {
+      this.endPressTimer(press);
+      if (press.cursor !== null) {
+        press.cursor.cancel();
+      }
+    });
+    this.pressFingers.clear();
+    this.syncPressedUi();
+  }
+
+  private clearDeleteTouches(): void {
+    this.deleteFingers.clear();
+    this.stopDeleteRepeat();
+  }
+
+  private resetTouches(): void {
+    this.cancelAllPresses();
+    this.clearDeleteTouches();
+  }
+
+  // 删除键触摸：短按删一个，按住 400ms 后开始以 50ms 间隔连删，抬起立即停止；
+  // 多指同时按住删除键时只在第一根落下时计时、最后一根抬起时结束
   private handleDeleteTouch(event: TouchEvent): void {
     if (event.type === TouchType.Down) {
-      this.playKeyFeedback(KeySoundEffect.Delete);
+      this.onDeleteDown(event);
+    } else if (event.type === TouchType.Up) {
+      this.onDeleteUp(event);
+    } else if (event.type === TouchType.Cancel) {
+      this.onDeleteCancel(event);
+    }
+  }
+
+  private onDeleteDown(event: TouchEvent): void {
+    const touches: TouchObject[] = this.touchList(event);
+    if (touches.length === 0) {
+      return;
+    }
+    const wasEmpty: boolean = this.deleteFingers.size === 0;
+    let added: boolean = false;
+    for (const touch of touches) {
+      if (this.deleteFingers.has(touch.id)) {
+        continue;
+      }
+      this.deleteFingers.add(touch.id);
+      added = true;
+    }
+    if (!added) {
+      return;
+    }
+    this.playKeyFeedback(KeySoundEffect.Delete);
+    if (wasEmpty) {
       this.deleteRepeating = false;
       if (this.deleteHoldTimer >= 0) {
         clearTimeout(this.deleteHoldTimer);
       }
       this.deleteHoldTimer = setTimeout(() => this.startDeleteRepeat(), 400);
-    } else if (event.type === TouchType.Up) {
-      const repeated: boolean = this.deleteRepeating;
-      this.stopDeleteRepeat();
-      if (!repeated) {
-        this.dispatch(KeyboardCommand.BACKSPACE);
+    }
+  }
+
+  private deleteIds(event: TouchEvent): number[] {
+    const ids: number[] = [];
+    if (event.changedTouches.length > 0) {
+      for (const touch of event.changedTouches) {
+        ids.push(touch.id);
       }
-    } else if (event.type === TouchType.Cancel) {
+      return ids;
+    }
+    this.deleteFingers.forEach((id: number) => {
+      ids.push(id);
+    });
+    return ids;
+  }
+
+  private onDeleteUp(event: TouchEvent): void {
+    const ids: number[] = this.deleteIds(event);
+    let released: boolean = false;
+    for (const id of ids) {
+      if (this.deleteFingers.delete(id)) {
+        released = true;
+      }
+    }
+    if (!released || this.deleteFingers.size > 0) {
+      return;
+    }
+    const repeated: boolean = this.deleteRepeating;
+    this.stopDeleteRepeat();
+    if (!repeated) {
+      this.dispatch(KeyboardCommand.BACKSPACE);
+    }
+  }
+
+  private onDeleteCancel(event: TouchEvent): void {
+    const ids: number[] = this.deleteIds(event);
+    for (const id of ids) {
+      this.deleteFingers.delete(id);
+    }
+    if (this.deleteFingers.size === 0) {
       this.stopDeleteRepeat();
     }
   }
 
   private startDeleteRepeat(): void {
     this.deleteHoldTimer = -1;
+    if (this.deleteFingers.size === 0) {
+      return;
+    }
     this.deleteRepeating = true;
     this.dispatch(KeyboardCommand.BACKSPACE);
     if (this.deleteRepeatTimer >= 0) {
       clearInterval(this.deleteRepeatTimer);
     }
-    this.deleteRepeatTimer = setInterval(() => this.dispatch(KeyboardCommand.BACKSPACE), 50);
+    this.deleteRepeatTimer = setInterval(() => {
+      if (this.deleteFingers.size > 0) {
+        this.dispatch(KeyboardCommand.BACKSPACE);
+      }
+    }, 50);
   }
 
   private stopDeleteRepeat(): void {
@@ -1214,18 +1448,6 @@ struct Keyboard {
   private dispatchWithFeedback(command: string): void {
     this.playKeyFeedback(this.soundEffectForCommand(command));
     this.dispatch(command);
-  }
-
-  private resetPress(): void {
-    this.spaceCursor.cancel();
-    this.pressedKey = '';
-    this.bubbleVisible = false;
-    this.choiceVisible = false;
-    this.choiceChars = [];
-    this.pressLong = false;
-    this.pressMoved = false;
-    this.pressChoices = [];
-    this.pressCommand = '';
   }
 
   build() {
@@ -1297,7 +1519,7 @@ struct Keyboard {
                 englishMode: this.englishMode,
                 shiftOn: this.shiftOn,
                 shiftLock: this.shiftLock,
-                pressedKey: this.pressedKey,
+                pressedKeys: this.pressedKeys,
                 mnemonics: this.mnemonics,
                 onKeyTouch: (keyId: string, label: string, choices: string[], initial: number,
                   event: TouchEvent, command: string) =>
@@ -1312,7 +1534,7 @@ struct Keyboard {
                 pinyinList: this.pinyinList,
                 pinyinCode: this.pinyinCode,
                 englishMode: this.englishMode,
-                pressedKey: this.pressedKey,
+                pressedKeys: this.pressedKeys,
                 onKeyTouch: (keyId: string, label: string, choices: string[], initial: number,
                   event: TouchEvent, command: string) =>
                   this.handleKeyTouch(keyId, label, choices, initial, event, command),
@@ -1329,7 +1551,7 @@ struct Keyboard {
                 pinyinList: this.pinyinList,
                 pinyinCode: this.pinyinCode,
                 englishMode: this.englishMode,
-                pressedKey: this.pressedKey,
+                pressedKeys: this.pressedKeys,
                 onKeyTouch: (keyId: string, label: string, choices: string[], initial: number,
                   event: TouchEvent, command: string) =>
                   this.handleKeyTouch(keyId, label, choices, initial, event, command),
@@ -1435,7 +1657,7 @@ struct Keyboard {
     Text(this.bubbleLabel)
       .fontSize(this.bubbleLabel.length > 1 ? 16 : 25)
       .fontColor(KEY_COLOR)
-      .width(Math.max(this.pressKeyW + 16, 44))
+      .width(this.bubbleWidth)
       .height(58)
       .textAlign(TextAlign.Center)
       .borderRadius(10)
