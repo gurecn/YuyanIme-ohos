@@ -5,7 +5,7 @@
 语燕输入法坚持最小必要权限原则：不申请网络、存储、位置、辅助功能等权限，仅使用输入法工作所需的系统能力，具体以各端隐私政策为准。输入过程不发起网络请求，不采集、不上传任何输入内容；用户词频等数据仅保存在本机，敏感场景可开启无痕模式。只为输入而存在，更纯净、更安全、更高效。
 
 - 官网与完整介绍：<https://www.emzz.cn/>
-- 隐私政策：<https://www.emzz.cn/privacypolicy.html>
+- 隐私政策：<https://www.emzz.cn/privacypolicy.html>（仓库内镜像：[privacypolicy.md](./privacypolicy.md)）
 
 ## 三端一览
 
@@ -25,19 +25,21 @@
 
 安装后到 **设置 → 系统 → 语言和输入法 → 输入法管理** 勾选「语燕输入法」，键盘应出现九宫格与全键盘两个子类型。
 
-## HarmonyOS 端实现范围
+## 功能概览
 
 已落地：
-九宫格拼音与全键盘拼音；
-双拼（小鹤、自然码、智能ABC、微软、搜狗、紫光）、笔画、乱序17；
-英文与符号输入，另有数字、Emoji 面板；
-候选词联想；
-常用语（自定义、编辑、删除与键盘内快捷输入）；
-剪贴板历史；
-无痕模式三档（正常 / 隐私 / 无痕）。
+全拼（九宫格 / 全键）、双拼（小鹤、智能 ABC、自然码、紫光、微软、搜狗、乱序 17）、五笔画、智能英文；
+深色主题自动切换；
+候选联想与用户词频调频；
+常用语；
+剪贴板历史（需同意隐私政策并授权读取剪贴板）；
+无痕模式三档（正常 / 隐私 / 无痕）；
+键盘尺寸与位置调节、空格滑动移动光标；
+按键音效、振动与候选字号五档；
+用户数据导出 / 导入。
 
 相比另外两端**尚未提供**：
-手写识别。
+手写识别；主题与皮肤（仅随系统自动切换深浅色，Android 提供主题选择与自定义主题）。
 
 三端功能差异的逐项对照见官网。
 
@@ -62,7 +64,7 @@ YuyanIme-ohos/
 
 分层：ArkTS 侧 `core/RimeEngine.ets` 调 NAPI 库 `libyuyanrime.so`，`ime/YuyanImeExtension.ets` 把它接到系统输入法框架，`keyboard/` 只负责呈现。
 
-词库与 `.so` 都是**直接 commit 进仓库的二进制**（11 个 rime 文件 + 1 个 `.so`），克隆即可构建，不需要先自行编译引擎。
+词库与 `.so` 都是**直接 commit 进仓库的二进制**（14 个 `build/*.bin` + 6 个 `opencc/` 映射 + 1 个 `.so`），克隆即可构建，不需要先自行编译引擎。
 
 ## 工程事实
 
@@ -72,7 +74,7 @@ YuyanIme-ohos/
 | 设备形态 | `phone` / `tablet` / `2in1` | `entry/src/main/module.json5` |
 | compatibleSdk | `5.0.0(12)`，`runtimeOS: HarmonyOS` | `build-profile.json5` |
 | 输入法扩展 | `YuyanImeExtension`，`type: inputMethod` | `entry/src/main/module.json5` |
-| 申请权限 | `ohos.permission.READ_PASTEBOARD`（`when: inuse`） | `entry/src/main/module.json5` |
+| 申请权限 | `ohos.permission.READ_PASTEBOARD`（`when: inuse`）、`ohos.permission.VIBRATE`（按键振动） | `entry/src/main/module.json5` |
 | 产品 / 构建模式 | `default`→debug 签名、`release`→release 签名； | `build-profile.json5` |
 
 ## 编译构建
@@ -123,3 +125,7 @@ ohpm install
 
 遇到问题欢迎提 [issue](https://github.com/gurecn/YuyanIme-ohos/issues)、应用内反馈或邮件：<gurecn@163.com>。  
 更多资源：<https://github.com/gurecn>
+
+## Star History
+
+[![Star History Chart](https://api.star-history.com/svg?repos=gurecn/YuyanIme-ohos&type=Date)](https://star-history.com/#gurecn/YuyanIme-ohos&Date)
