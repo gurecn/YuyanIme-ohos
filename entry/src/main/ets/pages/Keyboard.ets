@@ -44,6 +44,7 @@ import { EmojiPanel, SymbolPanel } from '../keyboard/ui/GridPanels';
 import { ClipboardPanel, LayoutsPanel, SettingsPanel, ShortcutsPanel } from '../keyboard/ui/ToolPanels';
 import { ShortcutEditorBar } from '../keyboard/ui/ShortcutEditorBar';
 import { KeyboardAdjustOverlay } from '../keyboard/ui/KeyboardAdjustOverlay';
+import { OneHandedControls } from '../keyboard/ui/OneHandedControls';
 
 const DOMAIN: number = 0x3200;
 const TAG: string = 'YYIRime';
@@ -152,6 +153,11 @@ struct Keyboard {
   @State candidateFontSize: number = Settings.DEFAULT_CANDIDATE_FONT_SIZE;
   // 键盘调节：页面只保留开关与窗口刷新，几何与拖动状态在 controller
   @State adjustMode: boolean = false;
+  // 单手模式：开关与几何分桶都在 Settings，页面只保存悬浮控件的展开/方向状态
+  @State oneHanded: boolean = false;
+  @State oneHandedExpanded: boolean = false;
+  @State oneHandedRightHanded: boolean = true;
+  @State candidateArrowAtStart: boolean = false;
   private adjust: KeyboardAdjustController = new KeyboardAdjustController();
   private appliedAdjustHeight: number = -1;
   private panelTop: number = 0;
@@ -213,6 +219,7 @@ struct Keyboard {
       client: inputMethodEngine.InputClient) => {
       // 新输入会话不继承上一次的草稿重定向，避免把文字吞进面板
       this.resetKeyboardAdjust();
+      this.oneHandedExpanded = false;
       this.exitShortcutEditor();
       // 换输入框也不带着展开候选面板，回到键盘再收
       this.closeCandidatePanel();
@@ -245,6 +252,7 @@ struct Keyboard {
     this.clipboard.refreshPermission();
     this.candidateFontSize = Settings.getCandidateFontSize();
     this.keyBubbleOn = Settings.getKeyBubble();
+    this.oneHanded = Settings.isOneHandedEnabled();
     // 英文是临时态，面板始终按全键渲染，避免与英文 schema 不一致
     this.layoutMode = this.englishMode ? LayoutMode.QWERTY : BaseKeyboard.modeOf(Settings.getLayout());
     this.syncContentInsets();
@@ -253,13 +261,18 @@ struct Keyboard {
     this.ensureKeyboard();
   }
 
-  // 宽度比例与水平偏移：窗口全宽，页面内容区按比例缩进
+  // 宽度比例与水平偏移：窗口全宽，页面内容区按比例缩进；单手模式读写独立手配置
   private syncContentInsets(): void {
     const availableWidth: number = Math.max(this.panelWidth, 1);
-    const widthRatio: number = this.adjustMode ? this.adjust.getWidthRatio() : Settings.getKeyboardWidthRatio();
-    const offsetRatio: number = this.adjustMode ? this.adjust.getOffsetRatio() : Settings.getKeyboardOffsetRatio();
-    this.contentWidth = KeyboardGeometry.contentWidthVp(availableWidth, widthRatio);
-    this.contentLeft = KeyboardGeometry.contentLeftVp(availableWidth, widthRatio, offsetRatio);
+    const widthRatio: number = this.adjustMode ? this.adjust.getWidthRatio()
+      : (this.oneHanded ? Settings.getOneHandedWidthRatio() : Settings.getKeyboardWidthRatio());
+    const offsetRatio: number = this.adjustMode ? this.adjust.getOffsetRatio()
+      : (this.oneHanded ? Settings.getOneHandedOffsetRatio() : Settings.getKeyboardOffsetRatio());
+    this.contentWidth = KeyboardGeometry.contentWidthVp(availableWidth, widthRatio, this.oneHanded);
+    this.contentLeft = KeyboardGeometry.contentLeftVp(availableWidth, widthRatio, offsetRatio, this.oneHanded);
+    this.oneHandedRightHanded = offsetRatio > 0;
+    this.candidateArrowAtStart = this.oneHanded && offsetRatio < 0;
+    this.clampOneHandedExpanded();
   }
 
   // 布局/语言变化时清空组合再切换实例，避免九键拼音残留在全键上
@@ -491,6 +504,10 @@ struct Keyboard {
   }
 
   private dispatch(command: string): void {
+    // 任意输入 / 候选 / 面板操作都先收起单手悬浮按钮；单手开关本身由 toggleOneHanded 控制展开态
+    if (command !== KeyboardCommand.ONE_HANDED) {
+      this.collapseOneHandedControls();
+    }
     if (command.startsWith('char:')) {
       const key: string = command.substring(5);
       // 英文按 Shift/Caps 决定大小写；中文拼音始终小写送引擎（键面仍显示大写）
@@ -617,6 +634,8 @@ struct Keyboard {
       this.bridge.openSettings();
     } else if (command === KeyboardCommand.ADJUST) {
       this.enterKeyboardAdjust();
+    } else if (command === KeyboardCommand.ONE_HANDED) {
+      this.toggleOneHanded();
     } else if (command === KeyboardCommand.HIDE) {
       this.resetKeyboardAdjust();
       this.exitShortcutEditor();
@@ -658,12 +677,14 @@ struct Keyboard {
   }
 
   private onShiftTap(): void {
+    this.collapseOneHandedControls();
     this.playKeyFeedback();
     this.shift.tap();
     this.syncShift();
   }
 
   private onShiftDoubleTap(): void {
+    this.collapseOneHandedControls();
     this.playKeyFeedback();
     this.shift.doubleTap();
     this.syncShift();
@@ -994,6 +1015,7 @@ struct Keyboard {
     this.resetTouches();
     this.exitShortcutEditor();
     this.closeCandidatePanel();
+    this.oneHandedExpanded = false;
     this.adjust.load();
     this.adjustMode = true;
     this.appliedAdjustHeight = -1;
@@ -1033,6 +1055,68 @@ struct Keyboard {
     this.applyAdjustGeometry();
   }
 
+  // ---- 单手模式 ----
+  private activeKeyboardHeight(): number {
+    return Settings.isOneHandedEnabled()
+      ? Settings.getOneHandedKeyboardHeight() : Settings.getKeyboardHeight();
+  }
+
+  private oneHandedBlankWidth(): number {
+    if (!this.oneHanded) {
+      return 0;
+    }
+    if (this.oneHandedRightHanded) {
+      return Math.max(0, Math.min(this.panelWidth, this.contentLeft));
+    }
+    const keyboardRight: number = Math.min(this.panelWidth, this.contentLeft + this.contentWidth);
+    return Math.max(0, this.panelWidth - keyboardRight);
+  }
+
+  // 空白宽度不足 48vp（按钮 40vp + 两侧各 4vp 边距）或调节遮罩打开时收起并隐藏
+  private clampOneHandedExpanded(): void {
+    if (!this.oneHanded || this.adjustMode || this.oneHandedBlankWidth() < 48) {
+      this.oneHandedExpanded = false;
+    }
+  }
+
+  private collapseOneHandedControls(): void {
+    if (!this.oneHandedExpanded) {
+      return;
+    }
+    this.oneHandedExpanded = false;
+  }
+
+  private toggleOneHanded(): void {
+    this.resetTouches();
+    this.closeGridPanels();
+    const enabled: boolean = !Settings.isOneHandedEnabled();
+    this.oneHanded = enabled;
+    this.oneHandedExpanded = enabled;
+    Settings.setOneHandedEnabled(enabled);
+    this.bridge.resizePanel(this.shortcutEditing);
+    this.syncContentInsets();
+  }
+
+  private switchOneHandedSide(): void {
+    this.oneHandedExpanded = false;
+    const targetOffset: number = Settings.getOneHandedOffsetRatio() > 0 ? -1 : 1;
+    Settings.setKeyboardGeometry(Settings.getOneHandedKeyboardHeight(),
+      Settings.getOneHandedWidthRatio(), targetOffset, true);
+    this.syncContentInsets();
+  }
+
+  private openOneHandedAdjust(): void {
+    this.oneHandedExpanded = false;
+    this.enterKeyboardAdjust();
+  }
+
+  private exitOneHanded(): void {
+    this.oneHandedExpanded = false;
+    Settings.setOneHandedEnabled(false);
+    this.bridge.resizePanel(this.shortcutEditing);
+    this.syncContentInsets();
+  }
+
   private touchList(event: TouchEvent): TouchObject[] {
     if (event.changedTouches.length > 0) {
       return event.changedTouches;
@@ -1068,6 +1152,7 @@ struct Keyboard {
     if (fresh.length === 0) {
       return;
     }
+    this.collapseOneHandedControls();
     this.playKeyFeedback(this.soundEffectForCommand(command));
     const area: Area = event.target.area;
     for (const touch of fresh) {
@@ -1346,6 +1431,7 @@ struct Keyboard {
     if (!added) {
       return;
     }
+    this.collapseOneHandedControls();
     this.playKeyFeedback(KeySoundEffect.Delete);
     if (wasEmpty) {
       this.deleteRepeating = false;
@@ -1507,6 +1593,7 @@ struct Keyboard {
               pageNo: this.pageNo,
               candidateFontSize: this.candidateFontSize,
               candidatesFromEngine: this.candidatesFromEngine,
+              arrowAtStart: this.candidateArrowAtStart,
               onCandidate: (index: number) => this.dispatch(KeyboardCommand.candidate(index)),
               onLongPress: (index: number) => this.onCandidateLongPress(index),
               onExpand: () => this.toggleCandidatePanel()
@@ -1610,6 +1697,7 @@ struct Keyboard {
           } else {
             SettingsPanel({
               incognito: this.incognito,
+              oneHanded: this.oneHanded,
               onDispatch: (command: string) => this.dispatchWithFeedback(command),
               onBlocked: () => this.showTip('无痕模式下已禁用该功能')
             })
@@ -1644,6 +1732,27 @@ struct Keyboard {
       .position({ x: this.contentLeft, y: 0 })
       .backgroundColor(PANEL_BG)
       .clip(true)
+
+      // 单手悬浮控件挂在全宽外层，不随内容区裁切；按空白侧居中
+      if (this.oneHanded) {
+        OneHandedControls({
+          panelWidth: this.panelWidth,
+          panelHeight: this.panelHeight,
+          contentLeft: this.contentLeft,
+          contentWidth: this.contentWidth,
+          oneHandedEnabled: this.oneHanded,
+          rightHanded: this.oneHandedRightHanded,
+          expanded: this.oneHandedExpanded,
+          adjustMode: this.adjustMode,
+          editing: this.shortcutEditing,
+          onExpand: () => {
+            this.oneHandedExpanded = true;
+          },
+          onSwitchSide: () => this.switchOneHandedSide(),
+          onAdjust: () => this.openOneHandedAdjust(),
+          onExit: () => this.exitOneHanded()
+        })
+      }
     }
     .width('100%')
     .height('100%')

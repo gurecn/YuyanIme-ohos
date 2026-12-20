@@ -16,12 +16,17 @@ export struct CandidateBar {
   @Prop pageNo: number = 0;
   @Prop candidateFontSize: number = 24;
   @Prop candidatesFromEngine: boolean = true;
+  // 单手左手贴左时展开键移到候选栏开头
+  @Prop arrowAtStart: boolean = false;
   onCandidate: (index: number) => void = () => {};
   onLongPress: (index: number) => void = () => {};
   onExpand: () => void = () => {};
 
   build() {
     Row() {
+      if (this.arrowAtStart && this.candidatesFromEngine) {
+        this.expandButton()
+      }
       List() {
         ForEach(this.candidates, (candidate: string, index: number) => {
           ListItem() {
@@ -46,26 +51,34 @@ export struct CandidateBar {
       .alignListItem(ListItemAlign.Start)
       .layoutWeight(1)
 
-      if (this.candidatesFromEngine) {
-        Row() {
-          Image($r('app.media.ic_menu_arrow_down'))
-            .width(20)
-            .height(20)
-            .objectFit(ImageFit.Contain)
-            .fillColor(KEY_COLOR)
-        }
-        .width(48)
-        .height('100%')
-        .justifyContent(FlexAlign.Center)
-        .backgroundColor(EXPAND_BG)
-        .shadow({ radius: 3, color: EXPAND_SHADOW, offsetX: 0, offsetY: 1 })
-        .onClick(() => this.onExpand())
+      if (!this.arrowAtStart && this.candidatesFromEngine) {
+        this.expandButton()
       }
     }
     .width('100%')
     .height(42)
-    .padding({ left: 12, right: 0 })
+    .padding({
+      left: this.arrowAtStart && this.candidatesFromEngine ? 0 : 12,
+      right: this.arrowAtStart && this.candidatesFromEngine ? 12 : 0
+    })
     .backgroundColor(CANDIDATE_BG)
+  }
+
+  @Builder
+  expandButton() {
+    Row() {
+      Image($r('app.media.ic_menu_arrow_down'))
+        .width(20)
+        .height(20)
+        .objectFit(ImageFit.Contain)
+        .fillColor(KEY_COLOR)
+    }
+    .width(48)
+    .height('100%')
+    .justifyContent(FlexAlign.Center)
+    .backgroundColor(EXPAND_BG)
+    .shadow({ radius: 3, color: EXPAND_SHADOW, offsetX: 0, offsetY: 1 })
+    .onClick(() => this.onExpand())
   }
 }
 

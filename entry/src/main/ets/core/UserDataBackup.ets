@@ -49,6 +49,9 @@ interface KeyboardLayoutBackup {
   keyboardHeight?: number;
   keyboardWidthRatio?: number;
   keyboardOffsetRatio?: number;
+  oneHandedKeyboardHeight?: number;
+  oneHandedWidthRatio?: number;
+  oneHandedOffsetRatio?: number;
 }
 
 interface BoolSettingSpec {
@@ -75,6 +78,10 @@ interface ResolvedKeyboardLayout {
   width: number;
   offset: number;
   hasGeometry: boolean;
+  oneHandedHeight: number;
+  oneHandedWidth: number;
+  oneHandedOffset: number;
+  hasOneHandedGeometry: boolean;
 }
 
 export interface BackupModuleCount {
@@ -320,6 +327,9 @@ export class UserDataBackup {
     result['key_press_vibration_enable'] = { type: 'boolean', value: Settings.getKeyPressVibrationEnable() };
     result['key_press_vibration_level'] = { type: 'int', value: Settings.getKeyPressVibrationLevel() };
     result['clipboard_limit'] = { type: 'int', value: Settings.getClipboardLimit() };
+    result['keyboard_one_handed_mod_enable'] = {
+      type: 'boolean', value: Settings.isOneHandedEnabled()
+    };
     return result;
   }
 
@@ -338,6 +348,10 @@ export class UserDataBackup {
       { key: 'space_swipe_move_cursor', apply: (value: boolean) => Settings.setSpaceSwipeMoveCursor(value) },
       { key: 'keyboard_balloon_show_enable', apply: (value: boolean) => Settings.setKeyBubble(value) },
       { key: 'clipboard_enable', apply: (value: boolean) => Settings.setClipboardCollect(value) },
+      {
+        key: 'keyboard_one_handed_mod_enable',
+        apply: (value: boolean) => Settings.setOneHandedEnabled(value)
+      },
       { key: 'key_press_sound_enable', apply: (value: boolean) => Settings.setKeyPressSoundEnable(value) },
       {
         key: 'key_press_vibration_enable',
@@ -490,7 +504,10 @@ export class UserDataBackup {
       layout: Settings.getLayout(),
       keyboardHeight: Settings.getKeyboardHeight(),
       keyboardWidthRatio: Settings.getKeyboardWidthRatio(),
-      keyboardOffsetRatio: Settings.getKeyboardOffsetRatio()
+      keyboardOffsetRatio: Settings.getKeyboardOffsetRatio(),
+      oneHandedKeyboardHeight: Settings.getOneHandedKeyboardHeight(),
+      oneHandedWidthRatio: Settings.getOneHandedWidthRatio(),
+      oneHandedOffsetRatio: Settings.getOneHandedOffsetRatio()
     };
   }
 
@@ -499,6 +516,9 @@ export class UserDataBackup {
     const rawHeight: number | undefined = backup.keyboardHeight;
     const rawWidth: number | undefined = backup.keyboardWidthRatio;
     const rawOffset: number | undefined = backup.keyboardOffsetRatio;
+    const rawOneHandedHeight: number | undefined = backup.oneHandedKeyboardHeight;
+    const rawOneHandedWidth: number | undefined = backup.oneHandedWidthRatio;
+    const rawOneHandedOffset: number | undefined = backup.oneHandedOffsetRatio;
     const layout: number = typeof rawLayout === 'number' ? rawLayout : 0;
     return {
       layout: layout,
@@ -514,7 +534,18 @@ export class UserDataBackup {
         ? Math.max(-1, Math.min(1, rawOffset))
         : Settings.getKeyboardOffsetRatio(),
       hasGeometry: typeof rawHeight === 'number' || typeof rawWidth === 'number'
-        || typeof rawOffset === 'number'
+        || typeof rawOffset === 'number',
+      oneHandedHeight: typeof rawOneHandedHeight === 'number' && Number.isFinite(rawOneHandedHeight)
+        ? Math.max(Settings.MIN_KEYBOARD_HEIGHT, Math.min(Settings.MAX_KEYBOARD_HEIGHT, rawOneHandedHeight))
+        : Settings.getOneHandedKeyboardHeight(),
+      oneHandedWidth: typeof rawOneHandedWidth === 'number' && Number.isFinite(rawOneHandedWidth)
+        ? Math.max(Settings.MIN_ONE_HANDED_WIDTH_RATIO, Math.min(1, rawOneHandedWidth))
+        : Settings.getOneHandedWidthRatio(),
+      oneHandedOffset: typeof rawOneHandedOffset === 'number' && Number.isFinite(rawOneHandedOffset)
+        ? Math.max(-1, Math.min(1, rawOneHandedOffset))
+        : Settings.getOneHandedOffsetRatio(),
+      hasOneHandedGeometry: typeof rawOneHandedHeight === 'number' || typeof rawOneHandedWidth === 'number'
+        || typeof rawOneHandedOffset === 'number'
     };
   }
 
@@ -525,7 +556,7 @@ export class UserDataBackup {
       return 0;
     }
     const resolved: ResolvedKeyboardLayout = UserDataBackup.resolveKeyboardLayout(backup);
-    if (!resolved.hasLayout && !resolved.hasGeometry) {
+    if (!resolved.hasLayout && !resolved.hasGeometry && !resolved.hasOneHandedGeometry) {
       return 0;
     }
     if (resolved.hasLayout) {
@@ -533,6 +564,10 @@ export class UserDataBackup {
     }
     if (resolved.hasGeometry) {
       Settings.setKeyboardGeometry(resolved.height, resolved.width, resolved.offset);
+    }
+    if (resolved.hasOneHandedGeometry) {
+      Settings.setKeyboardGeometry(resolved.oneHandedHeight, resolved.oneHandedWidth,
+        resolved.oneHandedOffset, true);
     }
     // 布局与几何同属一个模块，计数与 inspect 阶段的展示保持一致
     return 1;

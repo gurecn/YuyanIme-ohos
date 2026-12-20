@@ -11,20 +11,28 @@ export class KeyboardAdjustController {
   private dragWidthRatio: number = Settings.DEFAULT_KEYBOARD_WIDTH_RATIO;
   private dragOffsetRatio: number = Settings.DEFAULT_KEYBOARD_OFFSET_RATIO;
   private dragAvailableWidth: number = 0;
+  // 进入调节时固定当前模式：单手模式下读写单手独立分桶，不覆盖主键盘
+  private oneHanded: boolean = false;
 
   // 进入调节模式时从设置读取并按当前屏幕可用宽度重新 clamp
   load(): void {
     const availableWidth: number = Math.max(KeyboardGeometry.availableWidthVp(), 1);
-    this.height = KeyboardGeometry.clampHeight(Settings.getKeyboardHeight());
-    this.widthRatio = KeyboardGeometry.clampWidthRatio(Settings.getKeyboardWidthRatio(), availableWidth);
-    this.offsetRatio = KeyboardGeometry.clampOffsetRatio(Settings.getKeyboardOffsetRatio());
+    this.oneHanded = Settings.isOneHandedEnabled();
+    this.height = KeyboardGeometry.clampHeight(this.oneHanded
+      ? Settings.getOneHandedKeyboardHeight() : Settings.getKeyboardHeight());
+    this.widthRatio = KeyboardGeometry.clampWidthRatio(this.oneHanded
+      ? Settings.getOneHandedWidthRatio() : Settings.getKeyboardWidthRatio(), availableWidth, this.oneHanded);
+    this.offsetRatio = KeyboardGeometry.clampOffsetRatio(this.oneHanded
+      ? Settings.getOneHandedOffsetRatio() : Settings.getKeyboardOffsetRatio());
   }
 
   reset(): void {
     const availableWidth: number = Math.max(KeyboardGeometry.availableWidthVp(), 1);
     this.height = Settings.DEFAULT_KEYBOARD_HEIGHT;
-    this.widthRatio = KeyboardGeometry.clampWidthRatio(Settings.DEFAULT_KEYBOARD_WIDTH_RATIO, availableWidth);
-    this.offsetRatio = Settings.DEFAULT_KEYBOARD_OFFSET_RATIO;
+    this.widthRatio = KeyboardGeometry.clampWidthRatio(this.oneHanded
+      ? Settings.DEFAULT_ONE_HANDED_WIDTH_RATIO : Settings.DEFAULT_KEYBOARD_WIDTH_RATIO, availableWidth, this.oneHanded);
+    this.offsetRatio = this.oneHanded
+      ? Settings.DEFAULT_ONE_HANDED_OFFSET_RATIO : Settings.DEFAULT_KEYBOARD_OFFSET_RATIO;
     this.persist();
   }
 
@@ -41,7 +49,7 @@ export class KeyboardAdjustController {
   }
 
   persist(): void {
-    Settings.setKeyboardGeometry(this.height, this.widthRatio, this.offsetRatio);
+    Settings.setKeyboardGeometry(this.height, this.widthRatio, this.offsetRatio, this.oneHanded);
   }
 
   // 按按下时的起点累计位移计算，拖动过程中屏幕尺寸与起点保持一致
@@ -62,7 +70,7 @@ export class KeyboardAdjustController {
     const startSpare: number = Math.max(0, available - startWidth);
     const startLeft: number = startSpare / 2 * (1 + this.dragOffsetRatio);
     const startRight: number = startSpare / 2 * (1 - this.dragOffsetRatio);
-    const minWidth: number = KeyboardGeometry.minWidthVp(available);
+    const minWidth: number = KeyboardGeometry.minWidthVp(available, this.oneHanded);
     let left: number = startLeft;
     let right: number = startRight;
     if (handleLeft) {
@@ -94,7 +102,7 @@ export class KeyboardAdjustController {
   private update(height: number, widthRatio: number, offsetRatio: number): void {
     const availableWidth: number = Math.max(this.dragAvailableWidth, 1);
     this.height = KeyboardGeometry.clampHeight(height);
-    this.widthRatio = KeyboardGeometry.clampWidthRatio(widthRatio, availableWidth);
+    this.widthRatio = KeyboardGeometry.clampWidthRatio(widthRatio, availableWidth, this.oneHanded);
     this.offsetRatio = KeyboardGeometry.clampOffsetRatio(offsetRatio);
   }
 }

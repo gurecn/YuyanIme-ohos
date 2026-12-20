@@ -18,6 +18,10 @@ const KEY_CANDIDATE_SIZE: string = 'candidate_size';
 const KEY_KEYBOARD_HEIGHT: string = 'keyboard_height';
 const KEY_KEYBOARD_WIDTH_RATIO: string = 'keyboard_width_ratio';
 const KEY_KEYBOARD_OFFSET_RATIO: string = 'keyboard_offset_ratio';
+const KEY_ONE_HANDED_ENABLE: string = 'keyboard_one_handed_mod_enable';
+const KEY_ONE_HANDED_KEYBOARD_HEIGHT: string = 'keyboard_height_one_handed';
+const KEY_ONE_HANDED_WIDTH_RATIO: string = 'keyboard_width_ratio_one_handed';
+const KEY_ONE_HANDED_OFFSET_RATIO: string = 'keyboard_offset_ratio_one_handed';
 const KEY_SPACE_SWIPE_MOVE_CURSOR: string = 'space_swipe_move_cursor';
 const KEY_SWIPE_MOVE_CURSOR_SPEED: string = 'swipe_move_cursor_speed';
 const KEY_CLIPBOARD_ENABLE: string = 'clipboard_enable';
@@ -47,10 +51,14 @@ export class Settings {
   static readonly DEFAULT_KEYBOARD_HEIGHT: number = 232;
   static readonly DEFAULT_KEYBOARD_WIDTH_RATIO: number = 1;
   static readonly DEFAULT_KEYBOARD_OFFSET_RATIO: number = 0;
+  // 单手键盘独立几何：默认右手、宽度 80%、高度沿用主键盘默认值
+  static readonly DEFAULT_ONE_HANDED_WIDTH_RATIO: number = 0.8;
+  static readonly DEFAULT_ONE_HANDED_OFFSET_RATIO: number = 1;
   // 与 PanelMetrics 的按键区上下限、最小宽度比例保持一致，备份导入时用它做范围校验
   static readonly MIN_KEYBOARD_HEIGHT: number = 150;
   static readonly MAX_KEYBOARD_HEIGHT: number = 320;
   static readonly MIN_KEYBOARD_WIDTH_RATIO: number = 0.65;
+  static readonly MIN_ONE_HANDED_WIDTH_RATIO: number = 0.5;
   // 按键音效与振动：音效开关独立于 0–100 音量档；振动开关独立于 1–6 档位
   static readonly DEFAULT_KEY_PRESS_SOUND_ENABLE: boolean = true;
   static readonly DEFAULT_KEY_PRESS_SOUND_LEVEL: number = 50;
@@ -461,17 +469,21 @@ export class Settings {
   }
 
   // 键盘调节几何：三项一次写入并合并通知，避免拖动结束触发多次刷新
-  static setKeyboardGeometry(height: number, widthRatio: number, offsetRatio: number): void {
+  static setKeyboardGeometry(height: number, widthRatio: number, offsetRatio: number,
+    oneHanded: boolean = false): void {
+    const heightKey: string = oneHanded ? KEY_ONE_HANDED_KEYBOARD_HEIGHT : KEY_KEYBOARD_HEIGHT;
+    const widthKey: string = oneHanded ? KEY_ONE_HANDED_WIDTH_RATIO : KEY_KEYBOARD_WIDTH_RATIO;
+    const offsetKey: string = oneHanded ? KEY_ONE_HANDED_OFFSET_RATIO : KEY_KEYBOARD_OFFSET_RATIO;
     const heightText: string = `${Math.round(height)}`;
     const widthText: string = `${Number(widthRatio.toFixed(4))}`;
     const offsetText: string = `${Number(offsetRatio.toFixed(4))}`;
     const changed: boolean =
-      Settings.values.get(KEY_KEYBOARD_HEIGHT) !== heightText ||
-      Settings.values.get(KEY_KEYBOARD_WIDTH_RATIO) !== widthText ||
-      Settings.values.get(KEY_KEYBOARD_OFFSET_RATIO) !== offsetText;
-    Settings.values.set(KEY_KEYBOARD_HEIGHT, heightText);
-    Settings.values.set(KEY_KEYBOARD_WIDTH_RATIO, widthText);
-    Settings.values.set(KEY_KEYBOARD_OFFSET_RATIO, offsetText);
+      Settings.values.get(heightKey) !== heightText ||
+      Settings.values.get(widthKey) !== widthText ||
+      Settings.values.get(offsetKey) !== offsetText;
+    Settings.values.set(heightKey, heightText);
+    Settings.values.set(widthKey, widthText);
+    Settings.values.set(offsetKey, offsetText);
     Settings.writeLocal();
     if (changed) {
       Settings.notify();
@@ -488,6 +500,27 @@ export class Settings {
 
   static getKeyboardOffsetRatio(): number {
     return Settings.getFloat(KEY_KEYBOARD_OFFSET_RATIO, Settings.DEFAULT_KEYBOARD_OFFSET_RATIO);
+  }
+
+  // 单手模式开关：沿用 Android 键名，只在键盘设置面板切换
+  static isOneHandedEnabled(): boolean {
+    return Settings.getFlagOr(KEY_ONE_HANDED_ENABLE, false);
+  }
+
+  static setOneHandedEnabled(enabled: boolean): void {
+    Settings.setValue(KEY_ONE_HANDED_ENABLE, enabled ? '1' : '0');
+  }
+
+  static getOneHandedKeyboardHeight(): number {
+    return Settings.getNumber(KEY_ONE_HANDED_KEYBOARD_HEIGHT, Settings.DEFAULT_KEYBOARD_HEIGHT);
+  }
+
+  static getOneHandedWidthRatio(): number {
+    return Settings.getFloat(KEY_ONE_HANDED_WIDTH_RATIO, Settings.DEFAULT_ONE_HANDED_WIDTH_RATIO);
+  }
+
+  static getOneHandedOffsetRatio(): number {
+    return Settings.getFloat(KEY_ONE_HANDED_OFFSET_RATIO, Settings.DEFAULT_ONE_HANDED_OFFSET_RATIO);
   }
 
   // 滑动空格键移动光标，默认开启

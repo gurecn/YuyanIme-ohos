@@ -9,6 +9,8 @@ import {
   KEYBOARD_HEIGHT_MIN_VP,
   KEYBOARD_WIDTH_MIN_RATIO,
   KEYBOARD_WIDTH_MIN_VP,
+  ONE_HANDED_KEYBOARD_WIDTH_MIN_RATIO,
+  ONE_HANDED_KEYBOARD_WIDTH_MIN_VP,
   PANEL_HEADER_HEIGHT_VP
 } from './PanelMetrics';
 
@@ -37,15 +39,17 @@ export class KeyboardGeometry {
     return Math.max(KEYBOARD_HEIGHT_MIN_VP, Math.min(KEYBOARD_HEIGHT_MAX_VP, height));
   }
 
-  static minWidthVp(availableWidthVp: number): number {
-    return Math.min(availableWidthVp, Math.max(KEYBOARD_WIDTH_MIN_VP, availableWidthVp * KEYBOARD_WIDTH_MIN_RATIO));
+  static minWidthVp(availableWidthVp: number, oneHanded: boolean = false): number {
+    const minVp: number = oneHanded ? ONE_HANDED_KEYBOARD_WIDTH_MIN_VP : KEYBOARD_WIDTH_MIN_VP;
+    const minRatio: number = oneHanded ? ONE_HANDED_KEYBOARD_WIDTH_MIN_RATIO : KEYBOARD_WIDTH_MIN_RATIO;
+    return Math.min(availableWidthVp, Math.max(minVp, availableWidthVp * minRatio));
   }
 
-  static clampWidthRatio(widthRatio: number, availableWidthVp: number): number {
+  static clampWidthRatio(widthRatio: number, availableWidthVp: number, oneHanded: boolean = false): number {
     if (availableWidthVp <= 0) {
       return 1;
     }
-    const minRatio: number = KeyboardGeometry.minWidthVp(availableWidthVp) / availableWidthVp;
+    const minRatio: number = KeyboardGeometry.minWidthVp(availableWidthVp, oneHanded) / availableWidthVp;
     return Math.max(minRatio, Math.min(1, widthRatio));
   }
 
@@ -60,24 +64,27 @@ export class KeyboardGeometry {
   }
 
   // 页面内容区宽度（vp）：窗口始终屏宽，内容区按宽度比例居中/偏移
-  static contentWidthVp(availableWidthVp: number, widthRatio: number): number {
+  static contentWidthVp(availableWidthVp: number, widthRatio: number, oneHanded: boolean = false): number {
     if (availableWidthVp <= 0) {
       return 0;
     }
-    return availableWidthVp * KeyboardGeometry.clampWidthRatio(widthRatio, availableWidthVp);
+    return availableWidthVp * KeyboardGeometry.clampWidthRatio(widthRatio, availableWidthVp, oneHanded);
   }
 
-  static contentLeftVp(availableWidthVp: number, widthRatio: number, offsetRatio: number): number {
+  static contentLeftVp(availableWidthVp: number, widthRatio: number, offsetRatio: number,
+    oneHanded: boolean = false): number {
     if (availableWidthVp <= 0) {
       return 0;
     }
-    const widthVp: number = KeyboardGeometry.contentWidthVp(availableWidthVp, widthRatio);
+    const widthVp: number = KeyboardGeometry.contentWidthVp(availableWidthVp, widthRatio, oneHanded);
     const spareVp: number = Math.max(0, availableWidthVp - widthVp);
     return spareVp / 2 * (1 + KeyboardGeometry.clampOffsetRatio(offsetRatio));
   }
 
   static applyCurrent(panel: inputMethodEngine.Panel, editing: boolean): void {
-    KeyboardGeometry.applyHeight(panel, Settings.getKeyboardHeight(), editing);
+    const height: number = Settings.isOneHandedEnabled()
+      ? Settings.getOneHandedKeyboardHeight() : Settings.getKeyboardHeight();
+    KeyboardGeometry.applyHeight(panel, height, editing);
   }
 
   static applyHeight(panel: inputMethodEngine.Panel, height: number, editing: boolean): void {

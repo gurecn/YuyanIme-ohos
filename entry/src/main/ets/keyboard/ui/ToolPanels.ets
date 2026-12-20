@@ -11,6 +11,7 @@ import {
 @Component
 export struct SettingsPanel {
   @Prop incognito: boolean = false;
+  @Prop oneHanded: boolean = false;
   onDispatch: (command: string) => void = () => {
   };
   onBlocked: () => void = () => {
@@ -23,6 +24,7 @@ export struct SettingsPanel {
       this.settingEntry($r('app.media.ic_menu_clipboard'), '剪贴板', KeyboardCommand.CLIPBOARD, !this.incognito)
       this.settingEntry($r('app.media.ic_menu_phrases'), '常用语', KeyboardCommand.SHORTCUTS, !this.incognito)
       this.settingEntry($r('app.media.ic_menu_height'), '键盘调节', KeyboardCommand.ADJUST, true)
+      this.oneHandedEntry()
       this.settingEntry($r('app.media.ic_menu_setting'), '更多设置', KeyboardCommand.MORE_SETTINGS, true)
     }
     .layoutWeight(1)
@@ -55,6 +57,26 @@ export struct SettingsPanel {
       }
       this.onDispatch(command);
     })
+  }
+
+  // 单手模式入口：开启态高亮图标与标题，点击一键切换开关
+  @Builder
+  oneHandedEntry() {
+    Column() {
+      Image($r('app.media.ic_menu_one_hand'))
+        .width(32)
+        .height(32)
+        .objectFit(ImageFit.Contain)
+        .fillColor(this.oneHanded ? ACCENT_COLOR : KEY_COLOR)
+      Text('单手模式')
+        .fontSize(12)
+        .fontColor(this.oneHanded ? ACCENT_COLOR : KEY_COLOR)
+        .margin({ top: 8 })
+    }
+    .width('25%')
+    .padding({ top: 12, bottom: 12 })
+    .justifyContent(FlexAlign.Center)
+    .onClick(() => this.onDispatch(KeyboardCommand.ONE_HANDED))
   }
 }
 
