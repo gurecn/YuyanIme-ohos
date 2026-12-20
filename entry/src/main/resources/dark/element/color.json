@@ -178,7 +178,7 @@
     },
     {
       "name": "kbd_toolbar_bg",
-      "value": "#242426"
+      "value": "#1C1C1E"
     },
     {
       "name": "kbd_panel_toolbar_bg",
@@ -239,14 +239,6 @@
     {
       "name": "kbd_icon_dim",
       "value": "#A7A7AD"
-    },
-    {
-      "name": "kbd_expand_bg",
-      "value": "#242426"
-    },
-    {
-      "name": "kbd_expand_shadow",
-      "value": "#00000000"
     },
     {
       "name": "kbd_preview_text",

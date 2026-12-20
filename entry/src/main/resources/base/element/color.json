@@ -170,15 +170,15 @@
     },
     {
       "name": "kbd_candidate_bg",
-      "value": "#F5F5F5"
+      "value": "#D5D8DC"
     },
     {
       "name": "kbd_preview_bg",
-      "value": "#F5F5F5"
+      "value": "#D5D8DC"
     },
     {
       "name": "kbd_toolbar_bg",
-      "value": "#F7F7F7"
+      "value": "#D5D8DC"
     },
     {
       "name": "kbd_panel_toolbar_bg",
@@ -239,14 +239,6 @@
     {
       "name": "kbd_icon_dim",
       "value": "#5D5D5D"
-    },
-    {
-      "name": "kbd_expand_bg",
-      "value": "#FFFFFF"
-    },
-    {
-      "name": "kbd_expand_shadow",
-      "value": "#91A9B1C1"
     },
     {
       "name": "kbd_preview_text",

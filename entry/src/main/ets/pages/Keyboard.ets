@@ -95,7 +95,7 @@ class PressSession {
 @Component
 struct Keyboard {
   @State candidates: string[] = [];
-  // 候选是否来自引擎：联想词没有可翻页的引擎候选，不显示展开入口
+  // 候选是否来自引擎：联想词没有可翻页的引擎候选，右侧操作键改为关闭联想
   @State candidatesFromEngine: boolean = true;
   // 展开候选面板：候选铺满候选栏与键盘区域
   @State candidatesExpanded: boolean = false;
@@ -1596,7 +1596,8 @@ struct Keyboard {
               arrowAtStart: this.candidateArrowAtStart,
               onCandidate: (index: number) => this.dispatch(KeyboardCommand.candidate(index)),
               onLongPress: (index: number) => this.onCandidateLongPress(index),
-              onExpand: () => this.toggleCandidatePanel()
+              onExpand: () => this.toggleCandidatePanel(),
+              onClearAssociates: () => this.dispatch(KeyboardCommand.RESET)
             })
           }
 

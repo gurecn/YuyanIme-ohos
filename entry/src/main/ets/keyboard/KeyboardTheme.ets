@@ -42,5 +42,3 @@ export const EMOJI_DELETE_BG: ResourceColor = $r('app.color.kbd_emoji_delete_bg'
 export const EMOJI_DELETE_PRESSED: ResourceColor = $r('app.color.kbd_emoji_delete_pressed');
 export const BUBBLE_BG: ResourceColor = $r('app.color.kbd_bubble_bg');
 export const ICON_DIM: ResourceColor = $r('app.color.kbd_icon_dim');
-export const EXPAND_BG: ResourceColor = $r('app.color.kbd_expand_bg');
-export const EXPAND_SHADOW: ResourceColor = $r('app.color.kbd_expand_shadow');

@@ -1,6 +1,6 @@
 import { CandidateCell, KeyboardCommand } from '../KeyboardTypes';
 import {
-  CANDIDATE_BG,DIVIDING_LINE,EXPAND_BG,EXPAND_SHADOW,
+  CANDIDATE_BG,DIVIDING_LINE,
   FUNCTION_BG,KEY_BG,KEY_COLOR,KEY_PRESSED,KEY_SEPARATOR,
   PANEL_BG,SIDE_KEY_SEPARATOR
 } from '../KeyboardTheme';
@@ -9,23 +9,24 @@ import {
 } from '../PanelMetrics';
 import { SideIconKey, SideTextKey } from './SideKeys';
 
-// 候选栏：横向滑动选词 + 白底展开键（联想词不显示展开入口）
+// 候选栏：横向滑动选词 + 右侧操作键（引擎候选为展开键，联想词为关闭键）
 @Component
 export struct CandidateBar {
   @Prop candidates: string[] = [];
   @Prop pageNo: number = 0;
   @Prop candidateFontSize: number = 24;
   @Prop candidatesFromEngine: boolean = true;
-  // 单手左手贴左时展开键移到候选栏开头
+  // 单手左手贴左时操作键移到候选栏开头
   @Prop arrowAtStart: boolean = false;
   onCandidate: (index: number) => void = () => {};
   onLongPress: (index: number) => void = () => {};
   onExpand: () => void = () => {};
+  onClearAssociates: () => void = () => {};
 
   build() {
     Row() {
-      if (this.arrowAtStart && this.candidatesFromEngine) {
-        this.expandButton()
+      if (this.arrowAtStart) {
+        this.sideButton()
       }
       List() {
         ForEach(this.candidates, (candidate: string, index: number) => {
@@ -51,17 +52,26 @@ export struct CandidateBar {
       .alignListItem(ListItemAlign.Start)
       .layoutWeight(1)
 
-      if (!this.arrowAtStart && this.candidatesFromEngine) {
-        this.expandButton()
+      if (!this.arrowAtStart) {
+        this.sideButton()
       }
     }
     .width('100%')
     .height(42)
     .padding({
-      left: this.arrowAtStart && this.candidatesFromEngine ? 0 : 12,
-      right: this.arrowAtStart && this.candidatesFromEngine ? 12 : 0
+      left: this.arrowAtStart ? 0 : 12,
+      right: this.arrowAtStart ? 12 : 0
     })
     .backgroundColor(CANDIDATE_BG)
+  }
+
+  @Builder
+  sideButton() {
+    if (this.candidatesFromEngine) {
+      this.expandButton()
+    } else {
+      this.clearButton()
+    }
   }
 
   @Builder
@@ -76,9 +86,22 @@ export struct CandidateBar {
     .width(48)
     .height('100%')
     .justifyContent(FlexAlign.Center)
-    .backgroundColor(EXPAND_BG)
-    .shadow({ radius: 3, color: EXPAND_SHADOW, offsetX: 0, offsetY: 1 })
     .onClick(() => this.onExpand())
+  }
+
+  @Builder
+  clearButton() {
+    Row() {
+      Image($r('app.media.ic_menu_close'))
+        .width(24)
+        .height(24)
+        .objectFit(ImageFit.Contain)
+        .fillColor(KEY_COLOR)
+    }
+    .width(48)
+    .height('100%')
+    .justifyContent(FlexAlign.Center)
+    .onClick(() => this.onClearAssociates())
   }
 }
 
