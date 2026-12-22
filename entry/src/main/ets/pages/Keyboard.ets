@@ -157,6 +157,7 @@ struct Keyboard {
   @State oneHanded: boolean = false;
   @State oneHandedExpanded: boolean = false;
   @State oneHandedRightHanded: boolean = true;
+  @State lx17WithLeftPrefix: boolean = true;
   @State candidateArrowAtStart: boolean = false;
   private adjust: KeyboardAdjustController = new KeyboardAdjustController();
   private appliedAdjustHeight: number = -1;
@@ -253,6 +254,7 @@ struct Keyboard {
     this.candidateFontSize = Settings.getCandidateFontSize();
     this.keyBubbleOn = Settings.getKeyBubble();
     this.oneHanded = Settings.isOneHandedEnabled();
+    this.lx17WithLeftPrefix = Settings.getLx17WithLeftPrefix();
     // 英文是临时态，面板始终按全键渲染，避免与英文 schema 不一致
     this.layoutMode = this.englishMode ? LayoutMode.QWERTY : BaseKeyboard.modeOf(Settings.getLayout());
     this.syncContentInsets();
@@ -1192,7 +1194,7 @@ struct Keyboard {
     }
     press.bubbleVisible = label.length > 0 && this.keyBubbleOn;
     if (press.choices.length > 0) {
-      press.timer = setTimeout(() => this.startChoice(touch.id), 350);
+      press.timer = setTimeout(() => this.startChoice(touch.id), Settings.getLongPressTimeout());
     }
     if (keyId === 'space') {
       press.cursor = this.openSpaceCursor();
@@ -1568,6 +1570,7 @@ struct Keyboard {
           CandidateExpandPanel({
             candidates: this.candidates,
             pinyinList: this.pinyinList,
+            showPinyin: this.layoutMode === LayoutMode.LX17 ? this.lx17WithLeftPrefix : true,
             candidateFontSize: this.candidateFontSize,
             isLastPage: this.isLastPage,
             resetToken: this.expandResetToken,
@@ -1636,6 +1639,7 @@ struct Keyboard {
                 columns: this.isStroke() ? 3 : 6,
                 labelSize: this.isStroke() ? 22 : 15,
                 showNumberKey: !this.isStroke(),
+                showLeftPrefix: this.isStroke() ? true : this.lx17WithLeftPrefix,
                 pinyinList: this.pinyinList,
                 pinyinCode: this.pinyinCode,
                 englishMode: this.englishMode,
@@ -1782,7 +1786,7 @@ struct Keyboard {
     Row() {
       ForEach(this.choiceChars, (item: string, index: number) => {
         Text(item)
-          .fontSize(25)
+          .fontSize(item.length > 1 ? 18 : 25)
           .fontWeight(this.choiceIndex === index ? FontWeight.Medium : FontWeight.Normal)
           .fontColor(this.choiceIndex === index ? '#FFFFFF' : KEY_COLOR)
           .width(34)

@@ -1,44 +1,124 @@
 import { common } from '@kit.AbilityKit';
 import { PageHeader } from '../components/PageHeader';
-import { Settings } from '../core/Settings';
-import { KeyHaptic } from '../keyboard/KeyHaptic';
-import { KeySound, KeySoundEffect } from '../keyboard/KeySound';
 import {
-  ACCENT_COLOR, CARD_BG, DETAIL_COLOR, DIVIDER_COLOR, FIELD_BG, PAGE_BG, TITLE_COLOR, TRACK_COLOR
-} from '../core/AppTheme';
+  SettingsCard, SettingsChipsRow, SettingsDivider, SettingsPreviewBox, SettingsSectionTitle, SettingsSliderRow,
+  SettingsSwitchRow
+} from '../components/SettingsUI';
+import {
+  CandidatePreview, InputAssistPreview, KeyPressPreview, Lx17LayoutPreview
+} from '../components/SettingsPreviews';
+import { Settings } from '../core/Settings';
+import { PAGE_BG } from '../core/AppTheme';
 
-// 键盘设置：按键音效、按键振动、候选词大小；另加按键气泡开关
+// 键盘设置：候选词大小、按键气泡与长按灵敏度、空格滑动移光标、乱序17拼音选择；按键音效与振动在独立的「按键效果」页
 @Entry
 @Component
 struct KeyboardSettings {
-  @State keySoundOn: boolean = Settings.DEFAULT_KEY_PRESS_SOUND_ENABLE;
-  @State keyPressSoundLevel: number = Settings.DEFAULT_KEY_PRESS_SOUND_LEVEL;
-  @State vibrationOn: boolean = Settings.DEFAULT_KEY_PRESS_VIBRATION_ENABLE;
-  @State vibrationLevel: number = Settings.DEFAULT_KEY_PRESS_VIBRATION_LEVEL;
   @State keyBubbleOn: boolean = false;
+  @State longPressTimeout: number = Settings.DEFAULT_LONG_PRESS_TIMEOUT;
   @State fontSizeIndex: number = 2;
   @State spaceSwipeMoveCursor: boolean = true;
   @State swipeMoveCursorSpeed: number = Settings.DEFAULT_SWIPE_MOVE_CURSOR_SPEED;
+  @State lx17WithLeftPrefix: boolean = true;
+  @State keyPressScenario: string = 'all';
+  @State activePreview: string = '';
+  @State previewTick: number = 0;
 
   private fontSizes: number[] = Settings.CANDIDATE_FONT_SIZES;
   private fontSizeTitles: string[] = ['小', '偏小', '标准', '偏大', '大'];
-  private vibrationTitles: string[] = ['跟随系统', '弱', '较弱', '适中', '较强', '强'];
-  private keySound: KeySound = new KeySound();
-  private keyHaptic: KeyHaptic = new KeyHaptic();
 
   aboutToAppear(): void {
     const context: common.Context = this.getUIContext().getHostContext() as common.Context;
     Settings.init(context);
-    this.keySound.prepare(context);
-    this.keyPressSoundLevel = Settings.getKeyPressSoundLevel();
-    this.keySoundOn = Settings.getKeyPressSoundEnable();
-    this.vibrationOn = Settings.getKeyPressVibrationEnable();
-    this.vibrationLevel = Settings.getKeyPressVibrationLevel();
     this.keyBubbleOn = Settings.getKeyBubble();
+    this.longPressTimeout = Settings.getLongPressTimeout();
     this.spaceSwipeMoveCursor = Settings.getSpaceSwipeMoveCursor();
     this.swipeMoveCursorSpeed = Settings.getSwipeMoveCursorSpeed();
+    this.lx17WithLeftPrefix = Settings.getLx17WithLeftPrefix();
     const index: number = this.fontSizes.indexOf(Settings.getCandidateFontSize());
     this.fontSizeIndex = index >= 0 ? index : this.fontSizes.indexOf(Settings.DEFAULT_CANDIDATE_FONT_SIZE);
+  }
+
+  onPageHide(): void {
+    this.activePreview = '';
+  }
+
+  // 同页预览互斥：只播放当前小分类的预览
+  private activatePreview(id: string): void {
+    this.activePreview = id;
+    this.previewTick++;
+  }
+
+  private onFontSizeChange(index: number): void {
+    const next: number = this.clamp(index, 0, this.fontSizes.length - 1);
+    this.fontSizeIndex = next;
+    Settings.setCandidateFontSize(this.fontSizes[next]);
+    this.activatePreview('candidate');
+  }
+
+  private onKeyBubbleOn(isOn: boolean): void {
+    this.keyBubbleOn = isOn;
+    Settings.setKeyBubble(isOn);
+    this.keyPressScenario = 'tap';
+    this.activatePreview('key');
+  }
+
+  private onLongPressPreviewStart(): void {
+    this.keyPressScenario = 'long';
+    this.activatePreview('key');
+  }
+
+  private onLongPressPreview(value: number): void {
+    this.longPressTimeout = this.clamp(Math.round(value), Settings.LONG_PRESS_TIMEOUT_MIN,
+      Settings.LONG_PRESS_TIMEOUT_MAX);
+  }
+
+  // 拖动过程中只更新界面预览，松手后再落盘
+  private onLongPressCommit(value: number): void {
+    const timeout: number = this.clamp(Math.round(value), Settings.LONG_PRESS_TIMEOUT_MIN,
+      Settings.LONG_PRESS_TIMEOUT_MAX);
+    this.longPressTimeout = timeout;
+    Settings.setLongPressTimeout(timeout);
+  }
+
+  private onLongPressReset(): void {
+    this.onLongPressCommit(Settings.DEFAULT_LONG_PRESS_TIMEOUT);
+    this.keyPressScenario = 'long';
+    this.activatePreview('key');
+  }
+
+  private onLx17LeftPrefix(isOn: boolean): void {
+    this.lx17WithLeftPrefix = isOn;
+    Settings.setLx17WithLeftPrefix(isOn);
+    this.activatePreview('layout');
+  }
+
+  private onSpaceSwipeMoveCursor(isOn: boolean): void {
+    this.spaceSwipeMoveCursor = isOn;
+    Settings.setSpaceSwipeMoveCursor(isOn);
+    this.activatePreview('assist');
+  }
+
+  private onSwipeMoveCursorPreview(value: number): void {
+    this.swipeMoveCursorSpeed = this.clamp(Math.round(value), Settings.SWIPE_MOVE_CURSOR_SPEED_MIN,
+      Settings.SWIPE_MOVE_CURSOR_SPEED_MAX);
+  }
+
+  // 拖动过程中只更新界面预览，松手后再落盘
+  private onSwipeMoveCursorCommit(value: number): void {
+    const speed: number = this.clamp(Math.round(value), Settings.SWIPE_MOVE_CURSOR_SPEED_MIN,
+      Settings.SWIPE_MOVE_CURSOR_SPEED_MAX);
+    this.swipeMoveCursorSpeed = speed;
+    Settings.setSwipeMoveCursorSpeed(speed);
+  }
+
+  private onSwipeMoveCursorReset(): void {
+    this.onSwipeMoveCursorCommit(Settings.DEFAULT_SWIPE_MOVE_CURSOR_SPEED);
+    this.activatePreview('assist');
+  }
+
+  private clamp(value: number, min: number, max: number): number {
+    return Math.max(min, Math.min(max, value));
   }
 
   build() {
@@ -47,11 +127,113 @@ struct KeyboardSettings {
 
       Scroll() {
         Column() {
-          this.volumeBlock()
-          this.vibrationBlock()
-          this.bubbleBlock()
-          this.fontSizeBlock()
-          this.cursorBlock()
+          SettingsSectionTitle({ title: '候选词' })
+          SettingsCard() {
+            SettingsPreviewBox() {
+              CandidatePreview({
+                active: this.activePreview === 'candidate',
+                trigger: this.previewTick,
+                candidateSizeDp: this.fontSizes[this.fontSizeIndex],
+                onRequestPlay: () => this.activatePreview('candidate')
+              })
+            }
+            SettingsDivider()
+            SettingsChipsRow({
+              title: '候选词大小',
+              labels: this.fontSizeTitles,
+              selectedIndex: this.fontSizeIndex,
+              onChange: (index: number) => this.onFontSizeChange(index)
+            })
+          }
+
+          SettingsSectionTitle({ title: '按键' })
+          SettingsCard() {
+            SettingsPreviewBox() {
+              KeyPressPreview({
+                active: this.activePreview === 'key',
+                trigger: this.previewTick,
+                balloonShow: this.keyBubbleOn,
+                scenario: this.keyPressScenario,
+                longPressTimeout: this.longPressTimeout,
+                onRequestPlay: () => this.activatePreview('key')
+              })
+            }
+            SettingsDivider()
+            SettingsSwitchRow({
+              title: '按键气泡',
+              isOn: this.keyBubbleOn,
+              onToggle: (isOn: boolean) => this.onKeyBubbleOn(isOn),
+              onReset: () => this.onKeyBubbleOn(Settings.DEFAULT_KEY_BUBBLE)
+            })
+            SettingsDivider()
+            SettingsSliderRow({
+              title: '按键长按灵敏度',
+              unit: ' 毫秒',
+              min: Settings.LONG_PRESS_TIMEOUT_MIN,
+              max: Settings.LONG_PRESS_TIMEOUT_MAX,
+              step: 50,
+              defaultValue: Settings.DEFAULT_LONG_PRESS_TIMEOUT,
+              value: this.longPressTimeout,
+              onPreviewStart: () => this.onLongPressPreviewStart(),
+              onPreviewValue: (value: number) => this.onLongPressPreview(value),
+              onCommit: (value: number) => this.onLongPressCommit(value),
+              onReset: () => this.onLongPressReset()
+            })
+          }
+
+          SettingsSectionTitle({ title: '输入辅助' })
+          SettingsCard() {
+            SettingsPreviewBox() {
+              InputAssistPreview({
+                active: this.activePreview === 'assist',
+                trigger: this.previewTick,
+                spaceSwipeEnabled: this.spaceSwipeMoveCursor,
+                swipeSpeed: this.swipeMoveCursorSpeed,
+                onRequestPlay: () => this.activatePreview('assist')
+              })
+            }
+            SettingsDivider()
+            SettingsSwitchRow({
+              title: '滑动空格键移动光标',
+              isOn: this.spaceSwipeMoveCursor,
+              onToggle: (isOn: boolean) => this.onSpaceSwipeMoveCursor(isOn),
+              onReset: () => this.onSpaceSwipeMoveCursor(Settings.DEFAULT_SPACE_SWIPE_MOVE_CURSOR)
+            })
+            SettingsDivider()
+            SettingsSliderRow({
+              title: '触发移动光标所需距离',
+              unit: ' vp',
+              min: Settings.SWIPE_MOVE_CURSOR_SPEED_MIN,
+              max: Settings.SWIPE_MOVE_CURSOR_SPEED_MAX,
+              step: 1,
+              defaultValue: Settings.DEFAULT_SWIPE_MOVE_CURSOR_SPEED,
+              value: this.swipeMoveCursorSpeed,
+              rowEnabled: this.spaceSwipeMoveCursor,
+              onPreviewStart: () => this.activatePreview('assist'),
+              onPreviewValue: (value: number) => this.onSwipeMoveCursorPreview(value),
+              onCommit: (value: number) => this.onSwipeMoveCursorCommit(value),
+              onReset: () => this.onSwipeMoveCursorReset()
+            })
+          }
+
+          SettingsSectionTitle({ title: '键盘布局' })
+          SettingsCard() {
+            SettingsPreviewBox() {
+              Lx17LayoutPreview({
+                active: this.activePreview === 'layout',
+                trigger: this.previewTick,
+                leftPrefix: this.lx17WithLeftPrefix,
+                onRequestPlay: () => this.activatePreview('layout')
+              })
+            }
+            SettingsDivider()
+            SettingsSwitchRow({
+              title: '乱序17键盘显示拼音选择',
+              isOn: this.lx17WithLeftPrefix,
+              onToggle: (isOn: boolean) => this.onLx17LeftPrefix(isOn),
+              onReset: () => this.onLx17LeftPrefix(Settings.DEFAULT_LX17_LEFT_PREFIX)
+            })
+          }
         }
         .width('100%')
         .padding({ bottom: 24 })
@@ -63,318 +245,5 @@ struct KeyboardSettings {
     .width('100%')
     .height('100%')
     .backgroundColor(PAGE_BG)
-  }
-
-  private onKeySoundOn(isOn: boolean): void {
-    this.keySoundOn = isOn;
-    Settings.setKeyPressSoundEnable(isOn);
-    if (isOn) {
-      this.keySound.play(KeySoundEffect.Standard);
-    }
-  }
-
-  private onKeyBubbleOn(isOn: boolean): void {
-    this.keyBubbleOn = isOn;
-    Settings.setKeyBubble(isOn);
-  }
-
-  private onSpaceSwipeMoveCursor(isOn: boolean): void {
-    this.spaceSwipeMoveCursor = isOn;
-    Settings.setSpaceSwipeMoveCursor(isOn);
-  }
-
-  private onSwipeMoveCursorSpeed(value: number, mode: SliderChangeMode): void {
-    const speed: number = this.clamp(Math.round(value), Settings.SWIPE_MOVE_CURSOR_SPEED_MIN,
-      Settings.SWIPE_MOVE_CURSOR_SPEED_MAX);
-    this.swipeMoveCursorSpeed = speed;
-    if (mode === SliderChangeMode.End || mode === SliderChangeMode.Click) {
-      Settings.setSwipeMoveCursorSpeed(speed);
-    }
-  }
-
-  // 拖动过程中只更新界面，松手后再落盘并试听，避免频繁写文件
-  private onVolumeChange(value: number, mode: SliderChangeMode): void {
-    const level: number = this.clamp(Math.round(value), Settings.KEY_PRESS_SOUND_LEVEL_MIN,
-      Settings.KEY_PRESS_SOUND_LEVEL_MAX);
-    this.keyPressSoundLevel = level;
-    if (mode === SliderChangeMode.End || mode === SliderChangeMode.Click) {
-      Settings.setKeyPressSoundLevel(level);
-      this.keySound.play(KeySoundEffect.Standard);
-    }
-  }
-
-  private onVibrationOn(isOn: boolean): void {
-    this.vibrationOn = isOn;
-    Settings.setKeyPressVibrationEnable(isOn);
-    if (isOn) {
-      this.keyHaptic.play();
-    }
-  }
-
-  private onVibrationChange(value: number, mode: SliderChangeMode): void {
-    const level: number = this.clamp(Math.round(value), Settings.KEY_PRESS_VIBRATION_LEVEL_MIN,
-      Settings.KEY_PRESS_VIBRATION_LEVEL_MAX);
-    this.vibrationLevel = level;
-    if (mode === SliderChangeMode.End || mode === SliderChangeMode.Click) {
-      Settings.setKeyPressVibrationLevel(level);
-      this.keyHaptic.play();
-    }
-  }
-
-  private onFontSizeChange(value: number, mode: SliderChangeMode): void {
-    const index: number = this.clamp(Math.round(value), 0, this.fontSizes.length - 1);
-    this.fontSizeIndex = index;
-    if (mode === SliderChangeMode.End || mode === SliderChangeMode.Click) {
-      Settings.setCandidateFontSize(this.fontSizes[index]);
-    }
-  }
-
-  private clamp(value: number, min: number, max: number): number {
-    return Math.max(min, Math.min(max, value));
-  }
-
-  @Builder
-  volumeBlock() {
-    Column() {
-      Row() {
-        Text('按键音量')
-          .fontSize(16)
-          .fontColor(TITLE_COLOR)
-        Blank()
-        Toggle({ type: ToggleType.Switch, isOn: this.keySoundOn })
-          .selectedColor(ACCENT_COLOR)
-          .onChange((isOn: boolean) => this.onKeySoundOn(isOn))
-      }
-      .width('100%')
-      .height(54)
-      .padding({ left: 16, right: 16 })
-
-      this.rowDivider()
-
-      Column() {
-        Row({ space: 8 }) {
-          Text('小').fontSize(12).fontColor(DETAIL_COLOR)
-          Slider({
-            value: this.keyPressSoundLevel,
-            min: Settings.KEY_PRESS_SOUND_LEVEL_MIN,
-            max: Settings.KEY_PRESS_SOUND_LEVEL_MAX,
-            step: 1
-          })
-            .layoutWeight(1)
-            .selectedColor(ACCENT_COLOR)
-            .trackColor(TRACK_COLOR)
-            .enabled(this.keySoundOn)
-            .opacity(this.keySoundOn ? 1 : 0.4)
-            .onChange((value: number, mode: SliderChangeMode) => this.onVolumeChange(value, mode))
-          Text('大').fontSize(12).fontColor(DETAIL_COLOR)
-        }
-        .width('100%')
-        .height(56)
-        .padding({ left: 14, right: 14 })
-        .backgroundColor(FIELD_BG)
-        .borderRadius(5)
-      }
-      .width('100%')
-      .padding({ left: 16, right: 16, bottom: 14 })
-    }
-    .width('100%')
-    .backgroundColor(CARD_BG)
-    .margin({ top: 10 })
-  }
-
-  @Builder
-  vibrationBlock() {
-    Column() {
-      Row() {
-        Text('按键振动')
-          .fontSize(16)
-          .fontColor(TITLE_COLOR)
-        Blank()
-        Toggle({ type: ToggleType.Switch, isOn: this.vibrationOn })
-          .selectedColor(ACCENT_COLOR)
-          .onChange((isOn: boolean) => this.onVibrationOn(isOn))
-      }
-      .width('100%')
-      .height(54)
-      .padding({ left: 16, right: 16 })
-
-      this.rowDivider()
-
-      Column() {
-        Column() {
-          Slider({
-            value: this.vibrationLevel,
-            min: Settings.KEY_PRESS_VIBRATION_LEVEL_MIN,
-            max: Settings.KEY_PRESS_VIBRATION_LEVEL_MAX,
-            step: 1
-          })
-            .width('100%')
-            .selectedColor(ACCENT_COLOR)
-            .trackColor(TRACK_COLOR)
-            .enabled(this.vibrationOn)
-            .opacity(this.vibrationOn ? 1 : 0.4)
-            .onChange((value: number, mode: SliderChangeMode) => this.onVibrationChange(value, mode))
-          Row() {
-            ForEach(this.vibrationTitles, (title: string) => {
-              Text(title).fontSize(12).fontColor(DETAIL_COLOR)
-            }, (title: string) => title)
-          }
-          .width('100%')
-          .justifyContent(FlexAlign.SpaceBetween)
-          .margin({ top: 2 })
-          .opacity(this.vibrationOn ? 1 : 0.4)
-        }
-        .width('100%')
-        .padding({ left: 14, right: 14, top: 6, bottom: 10 })
-        .backgroundColor(FIELD_BG)
-        .borderRadius(5)
-      }
-      .width('100%')
-      .padding({ left: 16, right: 16, bottom: 14 })
-    }
-    .width('100%')
-    .backgroundColor(CARD_BG)
-    .margin({ top: 10 })
-  }
-
-  @Builder
-  bubbleBlock() {
-    Column() {
-      Row() {
-        Text('按键气泡')
-          .fontSize(16)
-          .fontColor(TITLE_COLOR)
-        Blank()
-        Toggle({ type: ToggleType.Switch, isOn: this.keyBubbleOn })
-          .selectedColor(ACCENT_COLOR)
-          .onChange((isOn: boolean) => this.onKeyBubbleOn(isOn))
-      }
-      .width('100%')
-      .height(54)
-      .padding({ left: 16, right: 16 })
-    }
-    .width('100%')
-    .backgroundColor(CARD_BG)
-    .margin({ top: 10 })
-  }
-
-  @Builder
-  fontSizeBlock() {
-    Column() {
-      Row() {
-        Text('候选词大小')
-          .fontSize(16)
-          .fontColor(TITLE_COLOR)
-        Blank()
-        Text(this.fontSizeTitles[this.fontSizeIndex])
-          .fontSize(14)
-          .fontColor(DETAIL_COLOR)
-      }
-      .width('100%')
-      .height(54)
-      .padding({ left: 16, right: 16 })
-
-      this.rowDivider()
-
-      Column() {
-        Row({ space: 8 }) {
-          Text('小').fontSize(12).fontColor(DETAIL_COLOR)
-          Slider({
-            value: this.fontSizeIndex,
-            min: 0,
-            max: this.fontSizes.length - 1,
-            step: 1
-          })
-            .layoutWeight(1)
-            .selectedColor(ACCENT_COLOR)
-            .trackColor(TRACK_COLOR)
-            .onChange((value: number, mode: SliderChangeMode) => this.onFontSizeChange(value, mode))
-          Text('大').fontSize(12).fontColor(DETAIL_COLOR)
-        }
-        .width('100%')
-        .height(56)
-        .padding({ left: 14, right: 14 })
-        .backgroundColor(FIELD_BG)
-        .borderRadius(5)
-      }
-      .width('100%')
-      .padding({ left: 16, right: 16, bottom: 6 })
-
-      // 用「语燕」预览当前候选词字号
-      Text('语燕')
-        .fontSize(this.fontSizes[this.fontSizeIndex])
-        .fontColor(TITLE_COLOR)
-        .width('100%')
-        .height(56)
-        .textAlign(TextAlign.Center)
-    }
-    .width('100%')
-    .backgroundColor(CARD_BG)
-    .margin({ top: 10 })
-  }
-
-  @Builder
-  cursorBlock() {
-    Column() {
-      Row() {
-        Text('滑动空格键移动光标')
-          .fontSize(16)
-          .fontColor(TITLE_COLOR)
-        Blank()
-        Toggle({ type: ToggleType.Switch, isOn: this.spaceSwipeMoveCursor })
-          .selectedColor(ACCENT_COLOR)
-          .onChange((isOn: boolean) => this.onSpaceSwipeMoveCursor(isOn))
-      }
-      .width('100%')
-      .height(54)
-      .padding({ left: 16, right: 16 })
-
-      this.rowDivider()
-
-      Row() {
-        Text('触发移动光标所需距离')
-          .fontSize(16)
-          .fontColor(TITLE_COLOR)
-        Blank()
-        Text(`${this.swipeMoveCursorSpeed}`)
-          .fontSize(14)
-          .fontColor(DETAIL_COLOR)
-      }
-      .width('100%')
-      .height(48)
-      .padding({ left: 16, right: 16 })
-      .opacity(this.spaceSwipeMoveCursor ? 1 : 0.4)
-
-      Row({ space: 8 }) {
-        Text('小').fontSize(12).fontColor(DETAIL_COLOR)
-        Slider({
-          value: this.swipeMoveCursorSpeed,
-          min: Settings.SWIPE_MOVE_CURSOR_SPEED_MIN,
-          max: Settings.SWIPE_MOVE_CURSOR_SPEED_MAX,
-          step: 1
-        })
-          .layoutWeight(1)
-          .selectedColor(ACCENT_COLOR)
-          .trackColor(TRACK_COLOR)
-          .enabled(this.spaceSwipeMoveCursor)
-          .opacity(this.spaceSwipeMoveCursor ? 1 : 0.4)
-          .onChange((value: number, mode: SliderChangeMode) => this.onSwipeMoveCursorSpeed(value, mode))
-        Text('大').fontSize(12).fontColor(DETAIL_COLOR)
-      }
-      .width('100%')
-      .height(44)
-      .padding({ left: 16, right: 16 })
-    }
-    .width('100%')
-    .backgroundColor(CARD_BG)
-    .margin({ top: 10 })
-  }
-
-  @Builder
-  rowDivider() {
-    Divider()
-      .strokeWidth(0.5)
-      .color(DIVIDER_COLOR)
-      .margin({ left: 16 })
   }
 }

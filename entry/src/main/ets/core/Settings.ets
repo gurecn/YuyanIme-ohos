@@ -6,6 +6,7 @@ const KEY_DOUBLE_SCHEMA: string = 'double_pinyin_schema_mode';
 const KEY_DOUBLE_MNEMONIC: string = 'keyboard_mnemonic_show_enable';
 const KEY_TRADITIONAL: string = 'chinese_jian_fan_enable';
 const KEY_CHINESE_THINK: string = 'chinese_association_enable';
+const KEY_ASSOCIATION_DATE: string = 'chinese_association_date_enable';
 const KEY_SPACE_THINK: string = 'space_think_enable';
 const KEY_AUTO_SHIFT: string = 'auto_shift_enable';
 const KEY_SHOW_EMOJI: string = 'emoji_input_enable';
@@ -14,6 +15,8 @@ const KEY_KEY_PRESS_SOUND_LEVEL: string = 'key_press_sound_level';
 const KEY_KEY_PRESS_VIBRATION_ENABLE: string = 'key_press_vibration_enable';
 const KEY_KEY_PRESS_VIBRATION_LEVEL: string = 'key_press_vibration_level';
 const KEY_KEY_BUBBLE: string = 'keyboard_balloon_show_enable';
+const KEY_LONG_PRESS_TIMEOUT: string = 'long_press_timeout';
+const KEY_LX17_LEFT_PREFIX: string = 'lx17_with_left_prefix_enable';
 const KEY_CANDIDATE_SIZE: string = 'candidate_size';
 const KEY_KEYBOARD_HEIGHT: string = 'keyboard_height';
 const KEY_KEYBOARD_WIDTH_RATIO: string = 'keyboard_width_ratio';
@@ -44,6 +47,21 @@ export class Settings {
   // 双拼方案 id 与 iOS / Android 同名，rime 方案即 double_pinyin_<id>
   static readonly DOUBLE_SCHEMAS: string[] = ['flypy', 'natural', 'abc', 'mspy', 'sogou', 'ziguang'];
   static readonly DEFAULT_DOUBLE_SCHEMA: string = 'flypy';
+  static readonly DEFAULT_DOUBLE_MNEMONIC: boolean = false;
+  // 设置页开关 / 滑杆恢复默认时使用，与各 getter 的缺省值保持一致
+  static readonly DEFAULT_TRADITIONAL: boolean = false;
+  static readonly DEFAULT_CHINESE_THINK: boolean = true;
+  static readonly DEFAULT_ASSOCIATION_DATE: boolean = true;
+  static readonly DEFAULT_SPACE_THINK: boolean = false;
+  static readonly DEFAULT_AUTO_SHIFT: boolean = false;
+  static readonly DEFAULT_SHOW_EMOJI: boolean = true;
+  static readonly DEFAULT_KEY_BUBBLE: boolean = false;
+  static readonly DEFAULT_LX17_LEFT_PREFIX: boolean = true;
+  static readonly DEFAULT_LONG_PRESS_TIMEOUT: number = 400;
+  static readonly LONG_PRESS_TIMEOUT_MIN: number = 100;
+  static readonly LONG_PRESS_TIMEOUT_MAX: number = 700;
+  static readonly DEFAULT_SPACE_SWIPE_MOVE_CURSOR: boolean = true;
+  static readonly DEFAULT_CLIPBOARD_COLLECT: boolean = true;
   // 候选词字号与 Android 一致：小/偏小/标准/偏大/大 对应 18/21/24/30/40
   static readonly CANDIDATE_FONT_SIZES: number[] = [18, 21, 24, 30, 40];
   static readonly DEFAULT_CANDIDATE_FONT_SIZE: number = 24;
@@ -119,7 +137,8 @@ export class Settings {
   static init(context: common.Context): void {
     // 每次进入输入会话都重新读盘：输入法进程常驻，应用侧改档后内存缓存不会自动更新
     Settings.dirs = Settings.resolveSharedDirs(context);
-    Settings.values = Settings.readLocal();
+    const loaded: Map<string, string> | null = Settings.readLocal();
+    Settings.values = loaded === null ? new Map<string, string>() : loaded;
   }
 
   static addListener(listener: () => void): void {
@@ -154,7 +173,8 @@ export class Settings {
     return values;
   }
 
-  private static readLocal(): Map<string, string> {
+  // strict 为 true 时任一已存在副本读取失败即返回 null：写盘前读不到最新内容，宁可不写也不用旧值把别的键冲掉
+  private static readLocal(strict: boolean = false): Map<string, string> | null {
     const values: Map<string, string> = new Map();
     // 从低优先级开始合并，前面的目录覆盖后面的，避免旧副本缺少新增键
     for (let i = Settings.dirs.length - 1; i >= 0; i--) {
@@ -172,22 +192,34 @@ export class Settings {
           }
         }
       } catch (error) {
+        if (strict) {
+          return null;
+        }
         // 尝试下一个目录
       }
     }
     return values;
   }
 
-  private static writeLocal(): void {
-    // 应用与输入法是两个进程、各持一份内存快照；直接覆盖会把对方进程写入的键抹掉，
-    // 因此先读盘合并，再用本进程的值覆盖同名键
-    const merged: Map<string, string> = Settings.readLocal();
-    for (const key of Settings.values.keys()) {
-      const value: string | undefined = Settings.values.get(key);
+  // 应用与输入法是两个进程、各持一份内存快照。写盘只叠加本次改动的键：
+  // 若用整份内存快照覆盖，会把另一进程期间改过的键（如在键盘里切到九键后的布局）写回旧值
+  private static writeKeys(updates: Map<string, string>): void {
+    const disk: Map<string, string> | null = Settings.readLocal(true);
+    if (disk === null) {
+      return;
+    }
+    let merged: Map<string, string> = disk;
+    if (merged.size === 0 && Settings.values.size > 0) {
+      // 磁盘副本为空（首次写入或另一进程正覆盖写）时用本进程快照建底，避免只剩本次改动键
+      merged = new Map<string, string>(Settings.values);
+    }
+    for (const key of updates.keys()) {
+      const value: string | undefined = updates.get(key);
       if (value !== undefined) {
         merged.set(key, value);
       }
     }
+    Settings.values = merged;
     let text: string = '';
     for (const key of merged.keys()) {
       text += `${key}=${merged.get(key)}\n`;
@@ -214,7 +246,9 @@ export class Settings {
   private static setValue(key: string, value: string): void {
     const changed: boolean = Settings.values.get(key) !== value;
     Settings.values.set(key, value);
-    Settings.writeLocal();
+    const updates: Map<string, string> = new Map<string, string>();
+    updates.set(key, value);
+    Settings.writeKeys(updates);
     if (changed) {
       Settings.notify();
     }
@@ -342,6 +376,15 @@ export class Settings {
     Settings.setValue(KEY_CHINESE_THINK, enabled ? '1' : '0');
   }
 
+  // 中文联想候选追加当前时间与日期快捷码，对应引擎选项 yuyan_date，默认开启
+  static getAssociationDate(): boolean {
+    return Settings.getFlagOr(KEY_ASSOCIATION_DATE, Settings.DEFAULT_ASSOCIATION_DATE);
+  }
+
+  static setAssociationDate(enabled: boolean): void {
+    Settings.setValue(KEY_ASSOCIATION_DATE, enabled ? '1' : '0');
+  }
+
   static getSpaceThink(): boolean {
     return Settings.getFlagOr(KEY_SPACE_THINK, false);
   }
@@ -457,6 +500,29 @@ export class Settings {
     Settings.setValue(KEY_KEY_BUBBLE, enabled ? '1' : '0');
   }
 
+  // 按键长按选择弹窗的触发延时（毫秒），与 Android 同范围 100~700
+  static getLongPressTimeout(): number {
+    const timeout: number = Settings.getNumber(KEY_LONG_PRESS_TIMEOUT,
+      Settings.DEFAULT_LONG_PRESS_TIMEOUT);
+    return Math.max(Settings.LONG_PRESS_TIMEOUT_MIN,
+      Math.min(Settings.LONG_PRESS_TIMEOUT_MAX, timeout));
+  }
+
+  static setLongPressTimeout(timeout: number): void {
+    const clamped: number = Math.max(Settings.LONG_PRESS_TIMEOUT_MIN,
+      Math.min(Settings.LONG_PRESS_TIMEOUT_MAX, Math.round(timeout)));
+    Settings.setValue(KEY_LONG_PRESS_TIMEOUT, `${clamped}`);
+  }
+
+  // 乱序17 键盘左侧拼音选择栏，默认显示
+  static getLx17WithLeftPrefix(): boolean {
+    return Settings.getFlagOr(KEY_LX17_LEFT_PREFIX, Settings.DEFAULT_LX17_LEFT_PREFIX);
+  }
+
+  static setLx17WithLeftPrefix(enabled: boolean): void {
+    Settings.setValue(KEY_LX17_LEFT_PREFIX, enabled ? '1' : '0');
+  }
+
   static getCandidateFontSize(): number {
     const size: number = Settings.getNumber(KEY_CANDIDATE_SIZE, Settings.DEFAULT_CANDIDATE_FONT_SIZE);
     return Settings.CANDIDATE_FONT_SIZES.indexOf(size) >= 0 ? size : Settings.DEFAULT_CANDIDATE_FONT_SIZE;
@@ -481,10 +547,14 @@ export class Settings {
       Settings.values.get(heightKey) !== heightText ||
       Settings.values.get(widthKey) !== widthText ||
       Settings.values.get(offsetKey) !== offsetText;
+    const updates: Map<string, string> = new Map<string, string>();
+    updates.set(heightKey, heightText);
+    updates.set(widthKey, widthText);
+    updates.set(offsetKey, offsetText);
     Settings.values.set(heightKey, heightText);
     Settings.values.set(widthKey, widthText);
     Settings.values.set(offsetKey, offsetText);
-    Settings.writeLocal();
+    Settings.writeKeys(updates);
     if (changed) {
       Settings.notify();
     }

@@ -1,10 +1,9 @@
 import { common } from '@kit.AbilityKit';
 import { hilog } from '@kit.PerformanceAnalysisKit';
 import { PageHeader } from '../components/PageHeader';
+import { SettingsCard, SettingsDivider, SettingsFootnote } from '../components/SettingsUI';
 import { PrivacyManager, PrivacyMode } from '../core/PrivacyMode';
-import {
-  ACCENT_COLOR, CARD_BG, DETAIL_COLOR, DIVIDER_COLOR, MUTED_COLOR, PAGE_BG, TITLE_COLOR
-} from '../core/AppTheme';
+import { ACCENT_COLOR, DETAIL_COLOR, PAGE_BG, TITLE_COLOR } from '../core/AppTheme';
 
 const DOMAIN: number = 0x3200;
 const TAG: string = 'YYIRime';
@@ -47,29 +46,21 @@ struct PrivacyModeSettings {
 
       Scroll() {
         Column() {
-          Column() {
+          SettingsCard() {
             ForEach(MODES, (mode: number, index: number) => {
               if (index > 0) {
-                Divider()
-                  .strokeWidth(0.5)
-                  .color(DIVIDER_COLOR)
-                  .margin({ left: 16 })
+                SettingsDivider()
               }
               this.modeRow(mode)
             }, (mode: number) => `${mode}`)
           }
-          .width('100%')
-          .backgroundColor(CARD_BG)
 
-          Text('隐私 会停止自造词与词频学习并清除已有记录；无痕 在此基础上禁用剪贴板与常用语并清除其内容。切换后将在下次调起键盘时生效。')
-            .fontSize(12)
-            .fontColor(MUTED_COLOR)
-            .lineHeight(18)
-            .width('100%')
-            .padding({ left: 16, right: 16, top: 12 })
+          SettingsFootnote({
+            text: '隐私 会停止自造词与词频学习并清除已有记录；无痕 在此基础上禁用剪贴板与常用语并清除其内容。切换后将在下次调起键盘时生效。'
+          })
         }
         .width('100%')
-        .padding({ top: 10, bottom: 24 })
+        .padding({ bottom: 24 })
       }
       .layoutWeight(1)
       .scrollBar(BarState.Off)
@@ -83,12 +74,12 @@ struct PrivacyModeSettings {
   @Builder
   modeRow(mode: number) {
     Row() {
-      Column({ space: 3 }) {
+      Column({ space: 2 }) {
         Text(PrivacyManager.titleOf(mode))
           .fontSize(16)
           .fontColor(TITLE_COLOR)
         Text(PrivacyManager.detailOf(mode))
-          .fontSize(12)
+          .fontSize(13)
           .fontColor(DETAIL_COLOR)
           .maxLines(2)
           .textOverflow({ overflow: TextOverflow.Ellipsis })
@@ -104,7 +95,7 @@ struct PrivacyModeSettings {
       }
     }
     .width('100%')
-    .constraintSize({ minHeight: 54 })
+    .constraintSize({ minHeight: 56 })
     .padding({ left: 16, right: 16, top: 12, bottom: 12 })
     .onClick(() => this.choose(mode))
   }

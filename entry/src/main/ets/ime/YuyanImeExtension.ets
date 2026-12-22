@@ -110,6 +110,8 @@ export default class YuyanImeExtension extends InputMethodExtensionAbility {
 
   private applySubtype(subtype: InputMethodSubtype): void {
     const id: string = subtype === undefined || subtype.id === undefined ? '' : subtype.id;
+    // 扩展进程常驻，内存里的布局可能落后于另一进程写入的磁盘值，按磁盘最新布局换算
+    Settings.init(this.context);
     const layout: number = Settings.layoutOfSubtype(id);
     if (layout < 0) {
       // 系统在输入法刚启动时可能下发 "undefined" 之类没有意义的子类型，不能用来重置布局

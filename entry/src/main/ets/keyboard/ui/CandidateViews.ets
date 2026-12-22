@@ -112,6 +112,8 @@ export struct CandidateBar {
 export struct CandidateExpandPanel {
   @Prop candidates: string[] = [];
   @Prop pinyinList: string[] = [];
+  // 乱序17关闭「显示拼音选择」时，展开候选面板也不显示左侧拼音列
+  @Prop showPinyin: boolean = true;
   @Prop candidateFontSize: number = 24;
   @Prop isLastPage: boolean = true;
   // 编码变化时递增，网格回到顶部
@@ -151,7 +153,7 @@ export struct CandidateExpandPanel {
 
   build() {
     Row() {
-      if (this.pinyinList.length > 0) {
+      if (this.showPinyin && this.pinyinList.length > 0) {
         Column() {
           List() {
             ForEach(this.pinyinList, (item: string, index: number) => {
@@ -415,8 +417,8 @@ export struct CandidateExpandPanel {
     if (this.gridWidth > 0) {
       return this.gridWidth;
     }
-    // 首帧还没有测量值：桌面宽 360 扣掉左列（有拼音时）与右侧按键列
-    const leftWidth: number = this.pinyinList.length > 0 ? CANDIDATE_PANEL_SIDE_WIDTH : 0;
+    // 首帧还没有测量值：桌面宽 360 扣掉左列（显示拼音列时）与右侧按键列
+    const leftWidth: number = this.showPinyin && this.pinyinList.length > 0 ? CANDIDATE_PANEL_SIDE_WIDTH : 0;
     return 360 - leftWidth - CANDIDATE_PANEL_SIDE_WIDTH;
   }
 

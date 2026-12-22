@@ -2,12 +2,15 @@ import { abilityAccessCtrl, bundleManager, common, PermissionRequestResult, Perm
 import { BusinessError } from '@kit.BasicServicesKit';
 import { hilog } from '@kit.PerformanceAnalysisKit';
 import { PageHeader } from '../components/PageHeader';
+import {
+  SettingsCard, SettingsDivider, SettingsFootnote, SettingsPreviewBox, SettingsSectionTitle, SettingsSliderRow,
+  SettingsSwitchRow
+} from '../components/SettingsUI';
+import { ClipboardPreview } from '../components/SettingsPreviews';
 import { Settings } from '../core/Settings';
 import { Clipboard } from '../core/Clipboard';
 import { PrivacyManager } from '../core/PrivacyMode';
-import {
-  ACCENT_COLOR, CARD_BG, DETAIL_COLOR, DISABLED_COLOR, DIVIDER_COLOR, PAGE_BG, TITLE_COLOR, TRACK_COLOR
-} from '../core/AppTheme';
+import { PAGE_BG } from '../core/AppTheme';
 
 const DOMAIN: number = 0x3200;
 const TAG: string = 'YYIRime';
@@ -20,6 +23,9 @@ struct ClipboardSettings {
   @State limit: number = Settings.DEFAULT_CLIPBOARD_LIMIT;
   @State incognito: boolean = false;
   @State consented: boolean = false;
+  @State activePreview: string = '';
+  @State previewTick: number = 0;
+  @State switchSignal: number = 0;
 
   aboutToAppear(): void {
     const context: common.Context = this.getUIContext().getHostContext() as common.Context;
@@ -34,6 +40,15 @@ struct ClipboardSettings {
   onPageShow(): void {
     this.limit = Settings.getClipboardLimit();
     this.syncListening();
+  }
+
+  onPageHide(): void {
+    this.activePreview = '';
+  }
+
+  private activatePreview(id: string): void {
+    this.activePreview = id;
+    this.previewTick++;
   }
 
   private syncListening(): void {
@@ -64,6 +79,8 @@ struct ClipboardSettings {
   private forceListeningOff(): void {
     this.listening = true;
     this.listening = false;
+    // 开关被拒绝时 isOn 可能没有变化，递增信号强制拨回真实状态
+    this.switchSignal++;
   }
 
   private onListening(isOn: boolean): void {
@@ -80,17 +97,20 @@ struct ClipboardSettings {
     if (!isOn) {
       this.listening = false;
       Settings.setClipboardCollect(false);
+      this.activatePreview('clip');
       return;
     }
     if (this.isPasteboardGranted()) {
       this.listening = true;
       Settings.setClipboardCollect(true);
+      this.activatePreview('clip');
       return;
     }
     this.requestPasteboardPermission().then((granted: boolean) => {
       Settings.setClipboardCollect(granted);
       if (granted) {
         this.listening = true;
+        this.activatePreview('clip');
       } else {
         this.forceListeningOff();
         this.showToast('未获得剪贴板权限，已保持关闭');
@@ -116,17 +136,34 @@ struct ClipboardSettings {
       });
   }
 
-  private onLimitChange(value: number, mode: SliderChangeMode): void {
-    const limit: number = Math.round(value);
-    this.limit = limit;
-    if (mode !== SliderChangeMode.End && mode !== SliderChangeMode.Click) {
+  private onListeningBlocked(): void {
+    if (!this.consented) {
+      this.showToast('请先在「设置 → 隐私政策」中同意隐私政策');
       return;
     }
+    if (this.incognito) {
+      this.showToast('无痕模式下已禁用剪贴板');
+    }
+  }
+
+  private onLimitPreview(value: number): void {
+    this.limit = Math.round(value);
+  }
+
+  private onLimitCommit(value: number): void {
+    const limit: number = Math.max(Settings.CLIPBOARD_LIMIT_MIN,
+      Math.min(Settings.CLIPBOARD_LIMIT_MAX, Math.round(value)));
+    this.limit = limit;
     Settings.setClipboardLimit(limit);
     const context: common.Context = this.getUIContext().getHostContext() as common.Context;
     Clipboard.init(context);
     Clipboard.refresh();
     Clipboard.trim(limit);
+  }
+
+  private onLimitReset(): void {
+    this.onLimitCommit(Settings.DEFAULT_CLIPBOARD_LIMIT);
+    this.activatePreview('clip');
   }
 
   private showToast(message: string): void {
@@ -144,86 +181,49 @@ struct ClipboardSettings {
       Scroll() {
         Column() {
           if (this.incognito) {
-            Text('无痕模式下剪贴板已禁用，切换到正常或隐私模式后可用')
-              .fontSize(12)
-              .fontColor(DETAIL_COLOR)
-              .width('100%')
-              .padding({ left: 16, right: 16, top: 12 })
+            SettingsFootnote({ text: '无痕模式下剪贴板已禁用，切换到正常或隐私模式后可用' })
           }
 
-          Column() {
-            Row() {
-              Column({ space: 2 }) {
-                Text('记录剪贴板历史')
-                  .fontSize(16)
-                  .fontColor(this.incognito ? DISABLED_COLOR : TITLE_COLOR)
-                Text(this.consented ? '开启时申请读取权限，自动收录复制过的文字' : '同意隐私政策后才能开启')
-                  .fontSize(12)
-                  .fontColor(DETAIL_COLOR)
-              }
-              .alignItems(HorizontalAlign.Start)
-              .layoutWeight(1)
-
-              Toggle({ type: ToggleType.Switch, isOn: this.listening })
-                .selectedColor(ACCENT_COLOR)
-                .enabled(!this.incognito && this.consented)
-                .hitTestBehavior(this.consented ? HitTestMode.Default : HitTestMode.None)
-                .onChange((isOn: boolean) => this.onListening(isOn))
-            }
-            .width('100%')
-            .height(64)
-            .padding({ left: 16, right: 16 })
-            .onClick(() => {
-              if (!this.consented) {
-                this.showToast('请先在「设置 → 隐私政策」中同意隐私政策');
-              }
-            })
-
-            this.rowDivider()
-
-            Row() {
-              Text('历史条数')
-                .fontSize(16)
-                .fontColor(this.listening && !this.incognito ? TITLE_COLOR : DISABLED_COLOR)
-              Blank()
-              Text(`${this.limit} 条`)
-                .fontSize(14)
-                .fontColor(DETAIL_COLOR)
-            }
-            .width('100%')
-            .height(54)
-            .padding({ left: 16, right: 16 })
-
-            Row({ space: 8 }) {
-              Text(`${Settings.CLIPBOARD_LIMIT_MIN}`).fontSize(12).fontColor(DETAIL_COLOR)
-              Slider({
-                value: this.limit,
-                min: Settings.CLIPBOARD_LIMIT_MIN,
-                max: Settings.CLIPBOARD_LIMIT_MAX,
-                step: 10
+          SettingsSectionTitle({ title: '剪贴板' })
+          SettingsCard() {
+            SettingsPreviewBox() {
+              ClipboardPreview({
+                active: this.activePreview === 'clip',
+                trigger: this.previewTick,
+                historyEnabled: this.listening,
+                historyLimit: this.limit,
+                onRequestPlay: () => this.activatePreview('clip')
               })
-                .layoutWeight(1)
-                .selectedColor(ACCENT_COLOR)
-                .trackColor(TRACK_COLOR)
-                .enabled(this.listening && !this.incognito)
-                .opacity(this.listening && !this.incognito ? 1 : 0.4)
-                .onChange((value: number, mode: SliderChangeMode) => this.onLimitChange(value, mode))
-              Text(`${Settings.CLIPBOARD_LIMIT_MAX}`).fontSize(12).fontColor(DETAIL_COLOR)
             }
-            .width('100%')
-            .height(44)
-            .padding({ left: 16, right: 16 })
+            SettingsDivider()
+            SettingsSwitchRow({
+              title: '记录剪贴板历史',
+              subtitle: this.consented ? '开启时申请读取权限，自动收录复制过的文字' : '同意隐私政策后才能开启',
+              isOn: this.listening,
+              rowEnabled: !this.incognito && this.consented,
+              syncSignal: this.switchSignal,
+              onToggle: (isOn: boolean) => this.onListening(isOn),
+              onReset: () => this.onListening(true),
+              onDisabledTap: () => this.onListeningBlocked()
+            })
+            SettingsDivider()
+            SettingsSliderRow({
+              title: '历史条数',
+              unit: ' 条',
+              min: Settings.CLIPBOARD_LIMIT_MIN,
+              max: Settings.CLIPBOARD_LIMIT_MAX,
+              step: 10,
+              defaultValue: Settings.DEFAULT_CLIPBOARD_LIMIT,
+              value: this.limit,
+              rowEnabled: this.listening && !this.incognito,
+              onPreviewStart: () => this.activatePreview('clip'),
+              onPreviewValue: (value: number) => this.onLimitPreview(value),
+              onCommit: (value: number) => this.onLimitCommit(value),
+              onReset: () => this.onLimitReset()
+            })
           }
-          .width('100%')
-          .backgroundColor(CARD_BG)
-          .margin({ top: 10 })
 
-          Text('关闭后不再自动收录，键盘剪贴板面板仍可用系统「粘贴」按钮按需读取。')
-            .fontSize(12)
-            .fontColor(DETAIL_COLOR)
-            .lineHeight(18)
-            .width('100%')
-            .padding({ left: 16, right: 16, top: 10 })
+          SettingsFootnote({ text: '关闭后不再自动收录，键盘剪贴板面板仍可用系统「粘贴」按钮按需读取。' })
         }
         .width('100%')
         .padding({ bottom: 24 })
@@ -235,13 +235,5 @@ struct ClipboardSettings {
     .width('100%')
     .height('100%')
     .backgroundColor(PAGE_BG)
-  }
-
-  @Builder
-  rowDivider() {
-    Divider()
-      .strokeWidth(0.5)
-      .color(DIVIDER_COLOR)
-      .margin({ left: 16 })
   }
 }

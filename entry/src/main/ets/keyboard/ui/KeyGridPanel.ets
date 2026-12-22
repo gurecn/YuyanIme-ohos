@@ -12,6 +12,7 @@ export struct KeyGridPanel {
   // 主键字号：笔画的形似笔画要大一些，乱序17 三字母键要收一些
   @Prop labelSize: number = 20;
   @Prop showNumberKey: boolean = false;
+  @Prop showLeftPrefix: boolean = true;
   @Prop pinyinList: string[] = [];
   @Prop pinyinCode: string = '';
   @Prop englishMode: boolean = false;
@@ -38,31 +39,33 @@ export struct KeyGridPanel {
 
   build() {
     Row({ space: 6 }) {
-      Column() {
-        List() {
-          if (this.pinyinCode.length > 0) {
-            ForEach(this.pinyinList, (item: string, index: number) => {
-              ListItem() {
-                this.leftCell(item, index)
-              }
-            }, (item: string, index: number) => `grid-pinyin-${index}-${item}`)
-          } else {
-            ForEach(T9_PUNCTUATIONS, (item: string, index: number) => {
-              ListItem() {
-                this.leftCell(item, index)
-              }
-            }, (item: string, index: number) => `grid-punct-${index}-${item}`)
+      if (this.showLeftPrefix) {
+        Column() {
+          List() {
+            if (this.pinyinCode.length > 0) {
+              ForEach(this.pinyinList, (item: string, index: number) => {
+                ListItem() {
+                  this.leftCell(item, index)
+                }
+              }, (item: string, index: number) => `grid-pinyin-${index}-${item}`)
+            } else {
+              ForEach(T9_PUNCTUATIONS, (item: string, index: number) => {
+                ListItem() {
+                  this.leftCell(item, index)
+                }
+              }, (item: string, index: number) => `grid-punct-${index}-${item}`)
+            }
           }
+          .layoutWeight(1)
+          .width('100%')
+          .scrollBar(BarState.Off)
+          .divider({ strokeWidth: 0.5, color: KEY_SEPARATOR })
         }
-        .layoutWeight(1)
-        .width('100%')
-        .scrollBar(BarState.Off)
-        .divider({ strokeWidth: 0.5, color: KEY_SEPARATOR })
+        .width('16%')
+        .height('100%')
+        .backgroundColor(FUNCTION_BG)
+        .borderRadius(6)
       }
-      .width('16%')
-      .height('100%')
-      .backgroundColor(FUNCTION_BG)
-      .borderRadius(6)
 
       Column({ space: 5 }) {
         Row({ space: 6 }) {
@@ -152,7 +155,8 @@ export struct KeyGridPanel {
       if (this.isDelete(key)) {
         this.onGridDeleteTouch(event);
       } else {
-        this.onKeyTouch(`grid-${index}`, key.label, [], 0, event, key.command);
+        this.onKeyTouch(`grid-${index}`, key.label, key.choices === undefined ? [] : key.choices, 0,
+          event, key.command);
       }
     })
   }

@@ -14,6 +14,8 @@ export default class EntryAbility extends UIAbility {
 
   // 每次回到前台（含从系统设置返回）递增一次，供首页重新判断输入法引导状态
   onForeground(): void {
+    // 应用进程常驻时内存缓存可能落后于键盘进程写入的磁盘值，回前台先重读
+    Settings.init(this.context);
     const tick: number = AppStorage.get<number>(FOREGROUND_TICK_KEY) ?? 0;
     AppStorage.setOrCreate(FOREGROUND_TICK_KEY, tick + 1);
   }

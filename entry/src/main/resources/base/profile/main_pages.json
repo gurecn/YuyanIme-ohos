@@ -5,6 +5,7 @@
     "pages/Keyboard",
     "pages/InputSettings",
     "pages/KeyboardSettings",
+    "pages/KeyboardFeedbackSettings",
     "pages/ClipboardSettings",
     "pages/OtherSettings",
     "pages/ExportUserData",

@@ -30,11 +30,11 @@
     },
     {
       "name": "app_arrow",
-      "value": "#5D5D5D"
+      "value": "#8E8E93"
     },
     {
       "name": "app_divider",
-      "value": "#38383A"
+      "value": "#3A3A3C"
     },
     {
       "name": "app_accent",
@@ -43,6 +43,10 @@
     {
       "name": "app_track",
       "value": "#48484A"
+    },
+    {
+      "name": "app_track_off",
+      "value": "#39393D"
     },
     {
       "name": "app_field_bg",

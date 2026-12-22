@@ -304,6 +304,7 @@ export class UserDataBackup {
     const result: SettingsBackup = {};
     result['chinese_jian_fan_enable'] = { type: 'boolean', value: Settings.getTraditional() };
     result['chinese_association_enable'] = { type: 'boolean', value: Settings.getChineseThink() };
+    result['chinese_association_date_enable'] = { type: 'boolean', value: Settings.getAssociationDate() };
     result['space_think_enable'] = { type: 'boolean', value: Settings.getSpaceThink() };
     result['auto_shift_enable'] = { type: 'boolean', value: Settings.getAutoShift() };
     result['emoji_input_enable'] = { type: 'boolean', value: Settings.getShowEmoji() };
@@ -314,6 +315,8 @@ export class UserDataBackup {
       type: 'boolean', value: Settings.getSpaceSwipeMoveCursor()
     };
     result['keyboard_balloon_show_enable'] = { type: 'boolean', value: Settings.getKeyBubble() };
+    result['long_press_timeout'] = { type: 'int', value: Settings.getLongPressTimeout() };
+    result['lx17_with_left_prefix_enable'] = { type: 'boolean', value: Settings.getLx17WithLeftPrefix() };
     result['clipboard_enable'] = { type: 'boolean', value: Settings.getClipboardCollect() };
     result['double_pinyin_schema_mode'] = {
       type: 'string', value: Settings.getDoublePinyinSchema()
@@ -338,6 +341,10 @@ export class UserDataBackup {
     return [
       { key: 'chinese_jian_fan_enable', apply: (value: boolean) => Settings.setTraditional(value) },
       { key: 'chinese_association_enable', apply: (value: boolean) => Settings.setChineseThink(value) },
+      {
+        key: 'chinese_association_date_enable',
+        apply: (value: boolean) => Settings.setAssociationDate(value)
+      },
       { key: 'space_think_enable', apply: (value: boolean) => Settings.setSpaceThink(value) },
       { key: 'auto_shift_enable', apply: (value: boolean) => Settings.setAutoShift(value) },
       { key: 'emoji_input_enable', apply: (value: boolean) => Settings.setShowEmoji(value) },
@@ -347,6 +354,10 @@ export class UserDataBackup {
       },
       { key: 'space_swipe_move_cursor', apply: (value: boolean) => Settings.setSpaceSwipeMoveCursor(value) },
       { key: 'keyboard_balloon_show_enable', apply: (value: boolean) => Settings.setKeyBubble(value) },
+      {
+        key: 'lx17_with_left_prefix_enable',
+        apply: (value: boolean) => Settings.setLx17WithLeftPrefix(value)
+      },
       { key: 'clipboard_enable', apply: (value: boolean) => Settings.setClipboardCollect(value) },
       {
         key: 'keyboard_one_handed_mod_enable',
@@ -382,6 +393,12 @@ export class UserDataBackup {
         valid: (value: number) => value >= Settings.SWIPE_MOVE_CURSOR_SPEED_MIN
           && value <= Settings.SWIPE_MOVE_CURSOR_SPEED_MAX,
         apply: (value: number) => Settings.setSwipeMoveCursorSpeed(value)
+      },
+      {
+        key: 'long_press_timeout',
+        valid: (value: number) => value >= Settings.LONG_PRESS_TIMEOUT_MIN
+          && value <= Settings.LONG_PRESS_TIMEOUT_MAX,
+        apply: (value: number) => Settings.setLongPressTimeout(value)
       },
       {
         key: 'key_press_sound_level',

@@ -269,11 +269,13 @@ export const T9_CHOICES: string[][] = [
 export const T9_INITIAL: number[] = [0, 3, 6, 0, 3, 6, 0, 3, 8];
 
 // 笔画/乱序17 的键面条目：label 是键面主符号，top 是键顶小字，bottom 是键底韵母提示。
+// choices 是长按候选，缺省表示该键没有长按菜单；菜单默认落在第一项（对齐 Android 初始焦点）
 export interface GridKey {
   label: string;
   top: string;
   bottom: string;
   command: string;
+  choices?: string[];
 }
 
 // 笔画：prism 由 speller/algebra 的 xform 转成大写编码，送小写查不到音节（与乱序17 同口径）
@@ -307,9 +309,36 @@ const LX17_CODES: string[] = ['H', 'S', 'Z', 'B', 'X', 'M',
 const LX17_MNEMONICS: string[] = ['a ia ua', 'en in', 'ang iao', 'ao iong', 'uai uan', 'ie uo',
   'ai ue', 'u', 'eng ing', 'e', 'i', 'an',
   'iang ui', 'ian uang', 'ei un', 'iu ou', 'er ong'];
+// 乱序17 长按候选，顺序与 LX17_TITLES 对齐，取 Android PopupPreset 对应键的条目；
+// 键面不显示小符号副标（Android 的 labelSmall），所以不带 PopupSmallPreset 的标点
+const LX17_CHOICES: string[][] = [
+  ['H', 'P', 'A', 'h', 'p', 'a'],
+  ['sh', 'Sh'],
+  ['zh', 'Zh'],
+  ['b', 'B'],
+  ['V', 'X', 'O', '³', 'v', 'x', 'o'],
+  ['s', 'm', 'S', 'M'],
+  ['l', 'L'],
+  ['d', 'D'],
+  ['y', 'Y'],
+  ['Z', 'W', 'E', '⁵', 'z', 'w', 'e'],
+  ['I', 'K', 'J', '⁶', 'i', 'k', 'j'],
+  ['r', 'n', 'R', 'N'],
+  ['Ch', 'ch'],
+  ['q', 'Q'],
+  ['g', 'G'],
+  ['f', 'C', 'c', 'F'],
+  ['t', 'T'],
+];
 
 export const LX17_KEYS: GridKey[] = LX17_TITLES.map((title: string, index: number): GridKey => {
-  return { label: title, top: '', bottom: LX17_MNEMONICS[index], command: KeyboardCommand.char(LX17_CODES[index]) };
+  return {
+    label: title,
+    top: '',
+    bottom: LX17_MNEMONICS[index],
+    command: KeyboardCommand.char(LX17_CODES[index]),
+    choices: LX17_CHOICES[index]
+  };
 }).concat([
   { label: '删除', top: '', bottom: '', command: KeyboardCommand.BACKSPACE }
 ]);

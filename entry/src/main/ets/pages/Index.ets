@@ -3,13 +3,16 @@ import { BusinessError } from '@kit.BasicServicesKit';
 import { hilog } from '@kit.PerformanceAnalysisKit';
 import { PageHeader } from '../components/PageHeader';
 import { KeyboardGuide } from '../components/KeyboardGuide';
+import {
+  SettingsCard, SettingsDivider, SettingsNavRow, SettingsSectionTitle
+} from '../components/SettingsUI';
 import { Settings } from '../core/Settings';
-import { ARROW_COLOR, CARD_BG, DIVIDER_COLOR, PAGE_BG, TITLE_COLOR } from '../core/AppTheme';
+import { PAGE_BG } from '../core/AppTheme';
 
 const DOMAIN: number = 0x3200;
 const TAG: string = 'YYIRime';
 
-// 主界面与 iOS YYISettingVC 一致：第一组为功能设置，第二组为其他与关于
+// 设置首页：输入 / 键盘 / 通用 / 关于 四分组，与 Android 设置页结构保持一致
 @Entry
 @Component
 struct Index {
@@ -39,27 +42,32 @@ struct Index {
 
         Scroll() {
           Column() {
-            Column() {
-              this.settingRow('输入设置', () => this.open('pages/InputSettings'))
-              this.rowDivider()
-              this.settingRow('键盘设置', () => this.open('pages/KeyboardSettings'))
-              this.rowDivider()
-              this.settingRow('剪贴板', () => this.open('pages/ClipboardSettings'))
+            SettingsSectionTitle({ title: '输入' })
+            SettingsCard() {
+              SettingsNavRow({ title: '输入设置', onTap: () => this.open('pages/InputSettings') })
             }
-            .width('100%')
-            .backgroundColor(CARD_BG)
 
-            Column() {
-              this.settingRow('其他', () => this.open('pages/OtherSettings'))
-              this.rowDivider()
-              this.settingRow('关于', () => this.open('pages/About'))
+            SettingsSectionTitle({ title: '键盘' })
+            SettingsCard() {
+              SettingsNavRow({ title: '键盘设置', onTap: () => this.open('pages/KeyboardSettings') })
+              SettingsDivider()
+              SettingsNavRow({ title: '按键效果', onTap: () => this.open('pages/KeyboardFeedbackSettings') })
             }
-            .width('100%')
-            .backgroundColor(CARD_BG)
-            .margin({ top: 10 })
+
+            SettingsSectionTitle({ title: '通用' })
+            SettingsCard() {
+              SettingsNavRow({ title: '剪贴板', onTap: () => this.open('pages/ClipboardSettings') })
+              SettingsDivider()
+              SettingsNavRow({ title: '其他', onTap: () => this.open('pages/OtherSettings') })
+            }
+
+            SettingsSectionTitle({ title: '关于' })
+            SettingsCard() {
+              SettingsNavRow({ title: '关于', onTap: () => this.open('pages/About') })
+            }
           }
           .width('100%')
-          .padding({ top: 10, bottom: 24 })
+          .padding({ bottom: 24 })
         }
         .layoutWeight(1)
         .scrollBar(BarState.Off)
@@ -74,30 +82,5 @@ struct Index {
     .width('100%')
     .height('100%')
     .backgroundColor(PAGE_BG)
-  }
-
-  @Builder
-  settingRow(title: string, action: () => void) {
-    Row() {
-      Text(title)
-        .fontSize(16)
-        .fontColor(TITLE_COLOR)
-      Blank()
-      Text('›')
-        .fontSize(20)
-        .fontColor(ARROW_COLOR)
-    }
-    .width('100%')
-    .height(54)
-    .padding({ left: 16, right: 12 })
-    .onClick(action)
-  }
-
-  @Builder
-  rowDivider() {
-    Divider()
-      .strokeWidth(0.5)
-      .color(DIVIDER_COLOR)
-      .margin({ left: 16 })
   }
 }

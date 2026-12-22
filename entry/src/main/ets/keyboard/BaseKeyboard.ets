@@ -127,6 +127,7 @@ export abstract class BaseKeyboard {
     RimeEngine.setOption('ascii_mode', false);
     RimeEngine.setOption('traditionalization', Settings.getTraditional());
     RimeEngine.setOption('emoji', Settings.getShowEmoji());
+    RimeEngine.setOption('yuyan_date', Settings.getAssociationDate());
   }
 
   // 展开面板用整屏容量当页大小，一屏即一页；收起后回到设置值，候选栏的翻页语义不变

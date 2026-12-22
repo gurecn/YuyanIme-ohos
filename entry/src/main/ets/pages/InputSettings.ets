@@ -1,32 +1,49 @@
 import { common } from '@kit.AbilityKit';
 import { PageHeader } from '../components/PageHeader';
-import { Settings } from '../core/Settings';
 import {
-  ACCENT_COLOR, ARROW_COLOR, CARD_BG, DETAIL_COLOR, DISABLED_COLOR, DIVIDER_COLOR, MUTED_COLOR,
-  PAGE_BG, TITLE_COLOR
-} from '../core/AppTheme';
+  SettingsCard, SettingsChoiceRow, SettingsDivider, SettingsPreviewBox, SettingsSectionTitle, SettingsSwitchRow
+} from '../components/SettingsUI';
+import {
+  ChineseInputPreview, DoublePinyinPreview, EmojiInputPreview
+} from '../components/SettingsPreviews';
+import { Settings } from '../core/Settings';
+import { PAGE_BG } from '../core/AppTheme';
 
-// 输入设置：繁体输出、中文联想、空格选择联想、双拼方案与提示、自动首字母大写、候选词 Emoji
+// 输入设置：中文（繁体输出、中文联想、中文联想显示时间、空格选择联想）、双拼（方案、按键提示）、英文（自动首字母大写）、表情（Emoji）
 @Entry
 @Component
 struct InputSettings {
   @State traditional: boolean = false;
   @State chineseThink: boolean = true;
+  @State associationDate: boolean = true;
   @State spaceThink: boolean = false;
   @State doubleSchema: string = Settings.DEFAULT_DOUBLE_SCHEMA;
   @State doubleMnemonic: boolean = false;
   @State autoShift: boolean = false;
   @State showEmoji: boolean = true;
+  @State activePreview: string = '';
+  @State previewTick: number = 0;
 
   aboutToAppear(): void {
     Settings.init(this.getUIContext().getHostContext() as common.Context);
     this.traditional = Settings.getTraditional();
     this.chineseThink = Settings.getChineseThink();
+    this.associationDate = Settings.getAssociationDate();
     this.spaceThink = Settings.getSpaceThink();
     this.doubleSchema = Settings.getDoublePinyinSchema();
     this.doubleMnemonic = Settings.getDoublePinyinMnemonic();
     this.autoShift = Settings.getAutoShift();
     this.showEmoji = Settings.getShowEmoji();
+  }
+
+  onPageHide(): void {
+    this.activePreview = '';
+  }
+
+  // 同页预览互斥：只播放当前小分类的预览，其余归位到静止帧
+  private activatePreview(id: string): void {
+    this.activePreview = id;
+    this.previewTick++;
   }
 
   // 双拼方案的候选项
@@ -39,6 +56,12 @@ struct InputSettings {
     });
   }
 
+  private onTraditional(isOn: boolean): void {
+    this.traditional = isOn;
+    Settings.setTraditional(isOn);
+    this.activatePreview('zh');
+  }
+
   private onChineseThink(isOn: boolean): void {
     this.chineseThink = isOn;
     Settings.setChineseThink(isOn);
@@ -47,6 +70,7 @@ struct InputSettings {
       this.spaceThink = false;
       Settings.setSpaceThink(false);
     }
+    this.activatePreview('zh');
   }
 
   private onSpaceThink(isOn: boolean): void {
@@ -55,6 +79,36 @@ struct InputSettings {
     }
     this.spaceThink = isOn;
     Settings.setSpaceThink(isOn);
+    this.activatePreview('zh');
+  }
+
+  private onAssociationDate(isOn: boolean): void {
+    this.associationDate = isOn;
+    Settings.setAssociationDate(isOn);
+    this.activatePreview('zh');
+  }
+
+  private onDoubleSchema(schema: string): void {
+    this.doubleSchema = schema;
+    Settings.setDoublePinyinSchema(schema);
+    this.activatePreview('dp');
+  }
+
+  private onDoubleMnemonic(isOn: boolean): void {
+    this.doubleMnemonic = isOn;
+    Settings.setDoublePinyinMnemonic(isOn);
+    this.activatePreview('dp');
+  }
+
+  private onAutoShift(isOn: boolean): void {
+    this.autoShift = isOn;
+    Settings.setAutoShift(isOn);
+  }
+
+  private onShowEmoji(isOn: boolean): void {
+    this.showEmoji = isOn;
+    Settings.setShowEmoji(isOn);
+    this.activatePreview('emoji');
   }
 
   build() {
@@ -63,45 +117,103 @@ struct InputSettings {
 
       Scroll() {
         Column() {
-          this.sectionTitle('中文')
-          Column() {
-            this.switchRow('繁体输出', this.traditional, true,
-              (isOn: boolean) => this.onTraditional(isOn))
-            this.rowDivider()
-            this.switchRow('中文联想', this.chineseThink, true,
-              (isOn: boolean) => this.onChineseThink(isOn))
-            this.rowDivider()
-            this.switchRow('空格选择联想', this.spaceThink, this.chineseThink,
-              (isOn: boolean) => this.onSpaceThink(isOn))
+          SettingsSectionTitle({ title: '中文' })
+          SettingsCard() {
+            SettingsPreviewBox() {
+              ChineseInputPreview({
+                active: this.activePreview === 'zh',
+                trigger: this.previewTick,
+                traditional: this.traditional,
+                association: this.chineseThink,
+                associationDate: this.associationDate,
+                onRequestPlay: () => this.activatePreview('zh')
+              })
+            }
+            SettingsDivider()
+            SettingsSwitchRow({
+              title: '繁体输出',
+              isOn: this.traditional,
+              onToggle: (isOn: boolean) => this.onTraditional(isOn),
+              onReset: () => this.onTraditional(Settings.DEFAULT_TRADITIONAL)
+            })
+            SettingsDivider()
+            SettingsSwitchRow({
+              title: '中文联想',
+              isOn: this.chineseThink,
+              onToggle: (isOn: boolean) => this.onChineseThink(isOn),
+              onReset: () => this.onChineseThink(Settings.DEFAULT_CHINESE_THINK)
+            })
+            SettingsDivider()
+            SettingsSwitchRow({
+              title: '中文联想显示时间',
+              isOn: this.associationDate,
+              onToggle: (isOn: boolean) => this.onAssociationDate(isOn),
+              onReset: () => this.onAssociationDate(Settings.DEFAULT_ASSOCIATION_DATE)
+            })
+            SettingsDivider()
+            SettingsSwitchRow({
+              title: '空格选择联想',
+              isOn: this.spaceThink,
+              rowEnabled: this.chineseThink,
+              onToggle: (isOn: boolean) => this.onSpaceThink(isOn),
+              onReset: () => this.onSpaceThink(Settings.DEFAULT_SPACE_THINK)
+            })
           }
-          .width('100%')
-          .backgroundColor(CARD_BG)
 
-          this.sectionTitle('双拼')
-          Column() {
-            this.doubleSchemaRow()
-            this.rowDivider()
-            this.switchRow('双拼按键提示', this.doubleMnemonic, true,
-              (isOn: boolean) => this.onDoubleMnemonic(isOn))
+          SettingsSectionTitle({ title: '双拼' })
+          SettingsCard() {
+            SettingsPreviewBox() {
+              DoublePinyinPreview({
+                active: this.activePreview === 'dp',
+                trigger: this.previewTick,
+                schema: this.doubleSchema,
+                showMnemonic: this.doubleMnemonic,
+                onRequestPlay: () => this.activatePreview('dp')
+              })
+            }
+            SettingsDivider()
+            SettingsChoiceRow({
+              title: '双拼方案',
+              value: Settings.doublePinyinDisplayName(this.doubleSchema),
+              menu: this.schemaMenu()
+            })
+            SettingsDivider()
+            SettingsSwitchRow({
+              title: '双拼按键提示',
+              isOn: this.doubleMnemonic,
+              onToggle: (isOn: boolean) => this.onDoubleMnemonic(isOn),
+              onReset: () => this.onDoubleMnemonic(Settings.DEFAULT_DOUBLE_MNEMONIC)
+            })
           }
-          .width('100%')
-          .backgroundColor(CARD_BG)
 
-          this.sectionTitle('英文')
-          Column() {
-            this.switchRow('自动首字母大写', this.autoShift, true,
-              (isOn: boolean) => this.onAutoShift(isOn))
+          SettingsSectionTitle({ title: '英文' })
+          SettingsCard() {
+            SettingsSwitchRow({
+              title: '自动首字母大写',
+              isOn: this.autoShift,
+              onToggle: (isOn: boolean) => this.onAutoShift(isOn),
+              onReset: () => this.onAutoShift(Settings.DEFAULT_AUTO_SHIFT)
+            })
           }
-          .width('100%')
-          .backgroundColor(CARD_BG)
 
-          this.sectionTitle('表情')
-          Column() {
-            this.switchRow('候选词中显示Emoji表情', this.showEmoji, true,
-              (isOn: boolean) => this.onShowEmoji(isOn))
+          SettingsSectionTitle({ title: '表情' })
+          SettingsCard() {
+            SettingsPreviewBox() {
+              EmojiInputPreview({
+                active: this.activePreview === 'emoji',
+                trigger: this.previewTick,
+                showEmoji: this.showEmoji,
+                onRequestPlay: () => this.activatePreview('emoji')
+              })
+            }
+            SettingsDivider()
+            SettingsSwitchRow({
+              title: '候选词中显示Emoji表情',
+              isOn: this.showEmoji,
+              onToggle: (isOn: boolean) => this.onShowEmoji(isOn),
+              onReset: () => this.onShowEmoji(Settings.DEFAULT_SHOW_EMOJI)
+            })
           }
-          .width('100%')
-          .backgroundColor(CARD_BG)
         }
         .width('100%')
         .padding({ bottom: 24 })
@@ -113,86 +225,5 @@ struct InputSettings {
     .width('100%')
     .height('100%')
     .backgroundColor(PAGE_BG)
-  }
-
-  private onAutoShift(isOn: boolean): void {
-    this.autoShift = isOn;
-    Settings.setAutoShift(isOn);
-  }
-
-  private onDoubleSchema(schema: string): void {
-    this.doubleSchema = schema;
-    Settings.setDoublePinyinSchema(schema);
-  }
-
-  private onDoubleMnemonic(isOn: boolean): void {
-    this.doubleMnemonic = isOn;
-    Settings.setDoublePinyinMnemonic(isOn);
-  }
-
-  private onShowEmoji(isOn: boolean): void {
-    this.showEmoji = isOn;
-    Settings.setShowEmoji(isOn);
-  }
-
-  private onTraditional(isOn: boolean): void {
-    this.traditional = isOn;
-    Settings.setTraditional(isOn);
-  }
-
-  @Builder
-  sectionTitle(title: string) {
-    Text(title)
-      .fontSize(12)
-      .fontColor(MUTED_COLOR)
-      .width('100%')
-      .padding({ left: 16, top: 16, bottom: 8 })
-  }
-
-  // 用 bindMenu 弹同一份清单
-  @Builder
-  doubleSchemaRow() {
-    Row() {
-      Text('双拼方案')
-        .fontSize(16)
-        .fontColor(TITLE_COLOR)
-      Blank()
-      Text(Settings.doublePinyinDisplayName(this.doubleSchema))
-        .fontSize(15)
-        .fontColor(DETAIL_COLOR)
-      Text('›')
-        .fontSize(20)
-        .fontColor(ARROW_COLOR)
-        .margin({ left: 6 })
-    }
-    .width('100%')
-    .height(54)
-    .padding({ left: 16, right: 16 })
-    .bindMenu(this.schemaMenu())
-  }
-
-  @Builder
-  switchRow(title: string, isOn: boolean, enabled: boolean, onChange: (isOn: boolean) => void) {
-    Row() {
-      Text(title)
-        .fontSize(16)
-        .fontColor(enabled ? TITLE_COLOR : DISABLED_COLOR)
-      Blank()
-      Toggle({ type: ToggleType.Switch, isOn: isOn })
-        .selectedColor(ACCENT_COLOR)
-        .enabled(enabled)
-        .onChange((value: boolean) => onChange(value))
-    }
-    .width('100%')
-    .height(54)
-    .padding({ left: 16, right: 16 })
-  }
-
-  @Builder
-  rowDivider() {
-    Divider()
-      .strokeWidth(0.5)
-      .color(DIVIDER_COLOR)
-      .margin({ left: 16 })
   }
 }

@@ -2,10 +2,11 @@ import { bundleManager, common } from '@kit.AbilityKit';
 import { BusinessError } from '@kit.BasicServicesKit';
 import { hilog } from '@kit.PerformanceAnalysisKit';
 import { PageHeader } from '../components/PageHeader';
-import { Settings } from '../core/Settings';
 import {
-  ARROW_COLOR, CARD_BG, DETAIL_COLOR, DIVIDER_COLOR, MUTED_COLOR, PAGE_BG, TITLE_COLOR
-} from '../core/AppTheme';
+  SettingsAppHeader, SettingsCard, SettingsDivider, SettingsFootnote, SettingsNavRow, SettingsSectionTitle
+} from '../components/SettingsUI';
+import { Settings } from '../core/Settings';
+import { PAGE_BG } from '../core/AppTheme';
 
 const DOMAIN: number = 0x3200;
 const TAG: string = 'YYIRime';
@@ -76,32 +77,23 @@ struct About {
 
       Scroll() {
         Column() {
-          this.appHeader()
+          SettingsAppHeader({ name: '语燕输入法', version: `版本 ${this.versionName}` })
 
-          this.sectionTitle('应用信息')
-          Column() {
-            this.linkRow('隐私政策', '', () => this.openPrivacy())
-            this.rowDivider()
-            this.linkRow('去 AppGallery 评分', '', () => this.openRating())
+          SettingsSectionTitle({ title: '应用信息' })
+          SettingsCard() {
+            SettingsNavRow({ title: '隐私政策', onTap: () => this.openPrivacy() })
+            SettingsDivider()
+            SettingsNavRow({ title: '去 AppGallery 评分', onTap: () => this.openRating() })
           }
-          .width('100%')
-          .backgroundColor(CARD_BG)
 
-          this.sectionTitle('开源协议')
-          Column() {
-            this.linkRow('开源协议', 'BSD-3-Clause', () => this.openLicense())
-            this.rowDivider()
-            this.linkRow('源代码', 'GitHub', () => this.openRepo())
+          SettingsSectionTitle({ title: '开源协议' })
+          SettingsCard() {
+            SettingsNavRow({ title: '开源协议', value: 'BSD-3-Clause', onTap: () => this.openLicense() })
+            SettingsDivider()
+            SettingsNavRow({ title: '源代码', value: 'GitHub', onTap: () => this.openRepo() })
           }
-          .width('100%')
-          .backgroundColor(CARD_BG)
 
-          Text('应用基于 BSD-3 协议开源，可自由分发与修改，但需保留版权声明。')
-            .fontSize(12)
-            .fontColor(MUTED_COLOR)
-            .lineHeight(18)
-            .width('100%')
-            .padding({ left: 16, right: 16, top: 10 })
+          SettingsFootnote({ text: '应用基于 BSD-3 协议开源，可自由分发与修改，但需保留版权声明。' })
         }
         .width('100%')
         .padding({ bottom: 24 })
@@ -113,63 +105,5 @@ struct About {
     .width('100%')
     .height('100%')
     .backgroundColor(PAGE_BG)
-  }
-
-  @Builder
-  appHeader() {
-    Column({ space: 8 }) {
-      Image($r('app.media.logo'))
-        .width(76)
-        .height(76)
-        .borderRadius(18)
-        .objectFit(ImageFit.Contain)
-      Text('语燕输入法')
-        .fontSize(18)
-        .fontWeight(FontWeight.Medium)
-        .fontColor(TITLE_COLOR)
-      Text(`版本 ${this.versionName}`)
-        .fontSize(13)
-        .fontColor(DETAIL_COLOR)
-    }
-    .width('100%')
-    .padding({ top: 36, bottom: 24 })
-  }
-
-  @Builder
-  sectionTitle(title: string) {
-    Text(title)
-      .fontSize(12)
-      .fontColor(MUTED_COLOR)
-      .width('100%')
-      .padding({ left: 16, top: 16, bottom: 8 })
-  }
-
-  @Builder
-  linkRow(title: string, value: string, action: () => void) {
-    Row() {
-      Text(title)
-        .fontSize(16)
-        .fontColor(TITLE_COLOR)
-      Blank()
-      Text(value)
-        .fontSize(14)
-        .fontColor(DETAIL_COLOR)
-      Text('›')
-        .fontSize(20)
-        .fontColor(ARROW_COLOR)
-        .margin({ left: 6 })
-    }
-    .width('100%')
-    .height(54)
-    .padding({ left: 16, right: 12 })
-    .onClick(action)
-  }
-
-  @Builder
-  rowDivider() {
-    Divider()
-      .strokeWidth(0.5)
-      .color(DIVIDER_COLOR)
-      .margin({ left: 16 })
   }
 }
