@@ -31,6 +31,8 @@ const KEY_CLIPBOARD_ENABLE: string = 'clipboard_enable';
 const KEY_CLIPBOARD_LIMIT: string = 'clipboard_limit';
 const KEY_PRIVACY_AGREED: string = 'privacy_agreed';
 const KEY_PRIVACY_DECLINED: string = 'privacy_declined';
+const KEY_MENU_ORDER: string = 'keyboard_menu_order';
+const KEY_MENU_BAR: string = 'keyboard_menu_bar';
 
 // 应用与输入法扩展的沙箱互相隔离：扩展进程的 filesDir 挂在 +extension-* 目录下，
 // 两边各写各的文件。设置文件额外存放在 distributedfiles（bundle 级目录，两个进程挂载到
@@ -252,6 +254,32 @@ export class Settings {
     if (changed) {
       Settings.notify();
     }
+  }
+
+  // 菜单定制在拖拽/增删时频繁写盘，直接落盘不通知监听者：通知会触发整页 loadSettings 重载，
+  // 界面状态由 Keyboard 页自己的 @State 即时刷新
+  private static setValueSilent(key: string, value: string): void {
+    Settings.values.set(key, value);
+    const updates: Map<string, string> = new Map<string, string>();
+    updates.set(key, value);
+    Settings.writeKeys(updates);
+  }
+
+  // 菜单定制：逗号分隔的菜单项 ID 串，缺失键（undefined）与空串语义不同，由 MenuConfig 区分
+  static getMenuOrderRaw(): string | undefined {
+    return Settings.values.get(KEY_MENU_ORDER);
+  }
+
+  static setMenuOrderRaw(raw: string): void {
+    Settings.setValueSilent(KEY_MENU_ORDER, raw);
+  }
+
+  static getMenuBarRaw(): string | undefined {
+    return Settings.values.get(KEY_MENU_BAR);
+  }
+
+  static setMenuBarRaw(raw: string): void {
+    Settings.setValueSilent(KEY_MENU_BAR, raw);
   }
 
   private static getNumber(key: string, fallback: number): number {

@@ -15,6 +15,7 @@ import { KeyboardAdjustController } from '../keyboard/KeyboardAdjustController';
 import { KeyboardGeometry } from '../keyboard/KeyboardGeometry';
 import { KeyHaptic } from '../keyboard/KeyHaptic';
 import { KeySound, KeySoundEffect } from '../keyboard/KeySound';
+import { MenuConfig } from '../keyboard/MenuConfig';
 import { PlatformBridge } from '../keyboard/PlatformBridge';
 import { SpaceCursorGesture } from '../keyboard/SpaceCursorGesture';
 import {
@@ -27,7 +28,7 @@ import {
   GridGroup, LX17_KEYS, STROKE_KEYS, STROKE_SIDE_KEYS
 } from '../keyboard/KeyMaps';
 import {
-  ACCENT_COLOR, BUBBLE_BG, CATEGORY_DIVIDER, DANGER_COLOR, DIVIDING_LINE, ICON_DIM, KEY_COLOR,
+  ACCENT_COLOR, BUBBLE_BG, CATEGORY_DIVIDER, DANGER_COLOR, DIVIDING_LINE, ICON_DIM, KEY_BG, KEY_COLOR,
   PANEL_BG, PANEL_TOOLBAR_BG, PREVIEW_BG, PREVIEW_TEXT, SUB_COLOR, TOOLBAR_BG
 } from '../keyboard/KeyboardTheme';
 import { DoubleKeyboard } from '../keyboard/DoubleKeyboard';
@@ -48,6 +49,13 @@ import { OneHandedControls } from '../keyboard/ui/OneHandedControls';
 
 const DOMAIN: number = 0x3200;
 const TAG: string = 'YYIRime';
+
+// 工具栏尺寸：编辑态左侧为返回+标题，右侧为分隔线与固定按钮，菜单项每格 40
+const MENU_EDIT_HEADER_WIDTH: number = 114;
+const MENU_BAR_RIGHT_WIDTH: number = 50;
+const MENU_BAR_ITEM_WIDTH: number = 40;
+const MENU_DRAG_LONG_PRESS_MS: number = 300;
+const MENU_DRAG_SLOP: number = 8;
 
 // 键盘内编辑时把上屏接到草稿，文字只进当前字段，不会漏到目标应用
 class EditorSink implements TextSink {
@@ -159,6 +167,24 @@ struct Keyboard {
   @State oneHandedRightHanded: boolean = true;
   @State lx17WithLeftPrefix: boolean = true;
   @State candidateArrowAtStart: boolean = false;
+  // 菜单定制：设置面板顺序、工具栏项目与编辑态
+  @State menuOrder: string[] = [];
+  @State menuBarItems: string[] = [];
+  @State menuEditMode: boolean = false;
+  // 工具栏拖拽：长按后跟手移动，松手才真正换位（不在拖拽中改数组，避免触摸目标被重建）
+  @State barDragId: string = '';
+  @State barDragGhostX: number = 0;
+  @State barScrollX: number = 0;
+  private barDragFingerId: number = -1;
+  private barDragFromIndex: number = -1;
+  private barDragStartX: number = 0;
+  private barDragStartGhostX: number = 0;
+  private barDragDeltaX: number = 0;
+  private barDragScrolling: boolean = false;
+  private barScrollStartX: number = 0;
+  private barDragTimer: number = -1;
+  private suppressBarTap: boolean = false;
+  private suppressBarTapTimer: number = -1;
   private adjust: KeyboardAdjustController = new KeyboardAdjustController();
   private appliedAdjustHeight: number = -1;
   private panelTop: number = 0;
@@ -222,6 +248,8 @@ struct Keyboard {
       this.resetKeyboardAdjust();
       this.oneHandedExpanded = false;
       this.exitShortcutEditor();
+      this.resetMenuBarDrag();
+      this.menuEditMode = false;
       // 换输入框也不带着展开候选面板，回到键盘再收
       this.closeCandidatePanel();
       this.controller = controller;
@@ -241,6 +269,7 @@ struct Keyboard {
     this.ability.off('inputStart', this.inputStartHandler);
     Settings.removeListener(this.settingsListener);
     this.resetTouches();
+    this.resetMenuBarDrag();
     this.clipboard.stopWatch();
   }
 
@@ -255,6 +284,8 @@ struct Keyboard {
     this.keyBubbleOn = Settings.getKeyBubble();
     this.oneHanded = Settings.isOneHandedEnabled();
     this.lx17WithLeftPrefix = Settings.getLx17WithLeftPrefix();
+    this.menuOrder = MenuConfig.getOrder();
+    this.menuBarItems = MenuConfig.getBar();
     // 英文是临时态，面板始终按全键渲染，避免与英文 schema 不一致
     this.layoutMode = this.englishMode ? LayoutMode.QWERTY : BaseKeyboard.modeOf(Settings.getLayout());
     this.syncContentInsets();
@@ -440,8 +471,235 @@ struct Keyboard {
   // 回到字母键盘并清空切换栈：切布局、退出设置等场景不希望返回键再跳回旧面板
   private closeGridPanels(): void {
     this.resetTouches();
+    this.resetMenuBarDrag();
     this.panelHistory = [];
     this.panelMode = PanelMode.LETTERS;
+    this.menuEditMode = false;
+  }
+
+  // 菜单定制编辑态：设置面板与工具栏同时进入编辑，返回/完成都回到输入键盘
+  private enterMenuEditMode(): void {
+    this.exitShortcutEditor();
+    this.resetTouches();
+    this.resetMenuBarDrag();
+    this.panelHistory = [];
+    this.panelMode = PanelMode.SETTINGS;
+    this.menuOrder = MenuConfig.getOrder();
+    this.menuBarItems = MenuConfig.getBar();
+    this.menuEditMode = true;
+  }
+
+  private exitMenuEditMode(): void {
+    this.menuEditMode = false;
+    this.closeGridPanels();
+  }
+
+  private clearBarDragTimer(): void {
+    if (this.barDragTimer >= 0) {
+      clearTimeout(this.barDragTimer);
+      this.barDragTimer = -1;
+    }
+  }
+
+  private resetMenuBarDrag(): void {
+    this.clearBarDragTimer();
+    this.barDragId = '';
+    this.barDragFingerId = -1;
+    this.barDragFromIndex = -1;
+    this.barDragDeltaX = 0;
+    this.barDragScrolling = false;
+    this.barScrollX = 0;
+  }
+
+  private maxBarScrollX(): number {
+    return Math.max(0, this.menuBarItems.length * MENU_BAR_ITEM_WIDTH - this.menuBarListWidth());
+  }
+
+  private handleBarTouch(id: string, index: number, event: TouchEvent): void {
+    if (!this.menuEditMode) {
+      return;
+    }
+    if (event.type === TouchType.Down) {
+      if (this.barDragFingerId >= 0) {
+        return;
+      }
+      const touch: TouchObject | undefined = event.changedTouches.length > 0
+        ? event.changedTouches[0] : (event.touches.length > 0 ? event.touches[0] : undefined);
+      if (touch === undefined) {
+        return;
+      }
+      this.barDragFingerId = touch.id;
+      this.barDragFromIndex = index;
+      this.barDragStartX = touch.windowX;
+      this.barDragDeltaX = 0;
+      this.barDragScrolling = false;
+      this.barScrollStartX = this.barScrollX;
+      const maxX: number = Math.max(0, this.menuBarListWidth() - MENU_BAR_ITEM_WIDTH);
+      this.barDragGhostX = this.clamp(index * MENU_BAR_ITEM_WIDTH - this.barScrollX, 0, maxX);
+      this.barDragStartGhostX = this.barDragGhostX;
+      this.clearBarDragTimer();
+      this.barDragTimer = setTimeout(() => {
+        this.barDragTimer = -1;
+        if (this.barDragFingerId >= 0 && !this.barDragScrolling) {
+          this.barDragId = id;
+        }
+      }, MENU_DRAG_LONG_PRESS_MS);
+      return;
+    }
+    if (this.barDragFingerId < 0) {
+      return;
+    }
+    if (event.type === TouchType.Up || event.type === TouchType.Cancel) {
+      this.finishBarDrag(event.type === TouchType.Up);
+      return;
+    }
+    if (event.type !== TouchType.Move) {
+      return;
+    }
+    let touch: TouchObject | undefined = undefined;
+    for (const item of event.changedTouches) {
+      if (item.id === this.barDragFingerId) {
+        touch = item;
+        break;
+      }
+    }
+    if (touch === undefined) {
+      for (const item of event.touches) {
+        if (item.id === this.barDragFingerId) {
+          touch = item;
+          break;
+        }
+      }
+    }
+    if (touch === undefined) {
+      return;
+    }
+    const dx: number = touch.windowX - this.barDragStartX;
+    if (this.barDragId.length === 0) {
+      if (Math.abs(dx) > MENU_DRAG_SLOP) {
+        this.clearBarDragTimer();
+        if (this.maxBarScrollX() > 0) {
+          // 未满长按就滑动：当作横向滚动；长按后才是拖拽排序
+          this.barDragScrolling = true;
+          this.barScrollX = this.clamp(this.barScrollStartX - dx, 0, this.maxBarScrollX());
+          return;
+        }
+        // 工具栏装得下时滑动不产生滚动，直接进入拖拽，避免短列表拖不动
+        this.barDragId = id;
+      } else {
+        return;
+      }
+    }
+    this.barDragDeltaX = dx;
+    const maxX: number = Math.max(0, this.menuBarListWidth() - MENU_BAR_ITEM_WIDTH);
+    this.barDragGhostX = this.clamp(this.barDragStartGhostX + dx, 0, maxX);
+  }
+
+  private finishBarDrag(commit: boolean): void {
+    const wasDragging: boolean = this.barDragId.length > 0;
+    const wasScrolling: boolean = this.barDragScrolling;
+    const from: number = this.barDragFromIndex;
+    const count: number = this.menuBarItems.length;
+    const delta: number = this.barDragDeltaX;
+    this.clearBarDragTimer();
+    this.barDragId = '';
+    this.barDragFingerId = -1;
+    this.barDragFromIndex = -1;
+    this.barDragDeltaX = 0;
+    this.barDragScrolling = false;
+    if (wasDragging && commit && from >= 0 && count > 0) {
+      const target: number = this.clamp(from + Math.round(delta / MENU_BAR_ITEM_WIDTH), 0, count - 1);
+      if (target !== from) {
+        this.moveMenuBar(from, target);
+      }
+    }
+    if (wasDragging || wasScrolling) {
+      this.suppressBarTap = true;
+      if (this.suppressBarTapTimer >= 0) {
+        clearTimeout(this.suppressBarTapTimer);
+      }
+      this.suppressBarTapTimer = setTimeout(() => {
+        this.suppressBarTap = false;
+        this.suppressBarTapTimer = -1;
+      }, 150);
+    }
+  }
+
+  private moveMenuOrder(from: number, to: number): void {
+    if (!this.menuEditMode) {
+      return;
+    }
+    this.menuOrder = MenuConfig.move(this.menuOrder, from, to);
+    MenuConfig.setOrder(this.menuOrder);
+  }
+
+  private moveMenuBar(from: number, to: number): void {
+    if (!this.menuEditMode) {
+      return;
+    }
+    this.menuBarItems = MenuConfig.move(this.menuBarItems, from, to);
+    MenuConfig.setBar(this.menuBarItems);
+  }
+
+  private toggleMenuItemBar(id: string): void {
+    this.menuBarItems = MenuConfig.toggleBar(this.menuBarItems, id);
+    MenuConfig.setBar(this.menuBarItems);
+  }
+
+  private removeMenuItemFromBar(id: string): void {
+    const result: string[] = [];
+    for (const item of this.menuBarItems) {
+      if (item !== id) {
+        result.push(item);
+      }
+    }
+    this.menuBarItems = result;
+    MenuConfig.setBar(this.menuBarItems);
+    this.barScrollX = Math.min(this.barScrollX, this.maxBarScrollX());
+  }
+
+  private onBarItemTap(id: string): void {
+    if (this.suppressBarTap) {
+      return;
+    }
+    if (this.menuEditMode) {
+      this.removeMenuItemFromBar(id);
+      return;
+    }
+    this.dispatch(MenuConfig.commandOf(id));
+  }
+
+  private isMenuBarHighlighted(id: string): boolean {
+    if (id === MenuConfig.EMOJICON) {
+      return this.panelMode === PanelMode.EMOJI;
+    }
+    if (id === MenuConfig.SWITCH_KEYBOARD) {
+      return this.panelMode === PanelMode.LAYOUTS;
+    }
+    if (id === MenuConfig.CLIPBOARD) {
+      return this.panelMode === PanelMode.CLIPBOARD;
+    }
+    if (id === MenuConfig.PHRASES) {
+      return this.panelMode === PanelMode.SHORTCUTS;
+    }
+    if (id === MenuConfig.KEYBOARD_HEIGHT) {
+      return this.adjustMode;
+    }
+    if (id === MenuConfig.ONE_HANDED) {
+      return this.oneHanded;
+    }
+    return false;
+  }
+
+  // 工具栏右侧固定占位：分隔线 1 + 收起键 47 + 右侧内边距 2；编辑态左侧为返回+标题
+  private menuBarLeftWidth(): number {
+    return this.menuEditMode ? MENU_EDIT_HEADER_WIDTH : 44;
+  }
+
+  private menuBarListWidth(): number {
+    const available: number = Math.max(this.contentWidth - this.menuBarLeftWidth() - MENU_BAR_RIGHT_WIDTH, 0);
+    const items: number = this.menuBarItems.length * MENU_BAR_ITEM_WIDTH;
+    return Math.min(items, available);
   }
 
   // 切分类后网格回到顶部由面板组件自己处理，这里只记录当前分类
@@ -638,6 +896,8 @@ struct Keyboard {
       this.enterKeyboardAdjust();
     } else if (command === KeyboardCommand.ONE_HANDED) {
       this.toggleOneHanded();
+    } else if (command === KeyboardCommand.CUSTOM_MENU) {
+      this.enterMenuEditMode();
     } else if (command === KeyboardCommand.HIDE) {
       this.resetKeyboardAdjust();
       this.exitShortcutEditor();
@@ -738,12 +998,14 @@ struct Keyboard {
     return '常用语';
   }
 
-  // 设置态左上角显示选中的语燕图标，再点回到输入键盘
+  // 回到键盘或切面板时清掉拖拽残留（列表可能在长按计时器触发前就被卸载）
   private toggleSettingsPanel(): void {
     const wasEditing: boolean = this.shortcutEditing;
     this.exitShortcutEditor();
     this.resetTouches();
+    this.resetMenuBarDrag();
     this.panelHistory = [];
+    this.menuEditMode = false;
     this.panelMode = wasEditing ? PanelMode.LETTERS : PanelMode.SETTINGS;
   }
 
@@ -1588,7 +1850,7 @@ struct Keyboard {
         } else {
           if (this.showsPanelToolbar()) {
             this.panelToolbar(this.panelTitle(), !this.adjustMode && this.panelMode === PanelMode.SHORTCUTS)
-          } else if (this.candidates.length === 0) {
+          } else if (this.menuEditMode || this.candidates.length === 0) {
             this.menuBar()
           } else {
             CandidateBar({
@@ -1703,8 +1965,14 @@ struct Keyboard {
             SettingsPanel({
               incognito: this.incognito,
               oneHanded: this.oneHanded,
+              order: this.menuOrder,
+              barItems: this.menuBarItems,
+              editMode: this.menuEditMode,
+              panelWidth: this.contentWidth,
               onDispatch: (command: string) => this.dispatchWithFeedback(command),
-              onBlocked: () => this.showTip('无痕模式下已禁用该功能')
+              onBlocked: () => this.showTip('无痕模式下已禁用该功能'),
+              onToggleBar: (id: string) => this.toggleMenuItemBar(id),
+              onMoveOrder: (from: number, to: number) => this.moveMenuOrder(from, to)
             })
           }
         }
@@ -1804,46 +2072,61 @@ struct Keyboard {
     .position({ x: this.bubbleX, y: this.bubbleY })
   }
 
-  // 没有候选词时，候选栏位置显示工具栏（语燕设置、表情、收起键盘）
+  // 工具栏：自定义菜单项水平排列，长按可拖拽调整顺序；编辑态左侧换成返回+「定制工具栏」，右侧为完成键
   // 设置菜单页左上角保持语燕图标但换成选中态，再点回到输入键盘
   @Builder
   menuBar() {
     Row() {
-      Row() {
-        if (this.panelMode === PanelMode.SETTINGS) {
-          Image($r('app.media.ic_menu_yuyan_active'))
-            .width(28)
-            .height(28)
-        } else {
-          Image($r('app.media.ic_menu_yuyan_normal'))
-            .width(28)
-            .height(28)
+      if (this.menuEditMode) {
+        Row() {
+          Image($r('app.media.ic_menu_back'))
+            .width(18)
+            .height(18)
             .fillColor(KEY_COLOR)
+          Text('定制工具栏')
+            .fontSize(15)
+            .fontWeight(FontWeight.Medium)
+            .fontColor(KEY_COLOR)
+            .margin({ left: 6 })
+            .maxLines(1)
         }
+        .width(MENU_EDIT_HEADER_WIDTH)
+        .height('100%')
+        .padding({ left: 8 })
+        .alignItems(VerticalAlign.Center)
+        .onClick(() => this.exitMenuEditMode())
+      } else {
+        Row() {
+          if (this.panelMode === PanelMode.SETTINGS) {
+            Image($r('app.media.ic_menu_yuyan_active'))
+              .width(32)
+              .height(32)
+          } else {
+            Image($r('app.media.ic_menu_yuyan_normal'))
+              .width(32)
+              .height(32)
+              .fillColor(KEY_COLOR)
+          }
+        }
+        .width(44)
+        .height('100%')
+        .justifyContent(FlexAlign.Center)
+        .onClick(() => {
+          if (this.panelMode === PanelMode.SETTINGS) {
+            this.closeGridPanels();
+          } else {
+            this.toggleSettingsPanel();
+          }
+        })
       }
-      .width(44)
-      .height('100%')
-      .justifyContent(FlexAlign.Center)
-      .onClick(() => {
-        if (this.panelMode === PanelMode.SETTINGS) {
-          this.closeGridPanels();
-        } else {
-          this.toggleSettingsPanel();
-        }
-      })
 
       Blank()
 
-      Row() {
-        Image($r('app.media.ic_menu_emoji'))
-          .width(24)
-          .height(24)
-          .fillColor(this.panelMode === PanelMode.EMOJI ? ACCENT_COLOR : ICON_DIM)
+      if (this.menuEditMode) {
+        this.menuBarList(true)
+      } else {
+        this.menuBarList(false)
       }
-      .width(40)
-      .height('100%')
-      .justifyContent(FlexAlign.Center)
-      .onClick(() => this.dispatch(KeyboardCommand.EMOJI_TOGGLE))
 
       Divider()
         .vertical(true)
@@ -1852,20 +2135,145 @@ struct Keyboard {
         .color(CATEGORY_DIVIDER)
 
       Row() {
-        Image($r('app.media.ic_menu_hide_keyboard'))
-          .width(24)
-          .height(24)
-          .fillColor(KEY_COLOR)
+        if (this.menuEditMode) {
+          Image($r('app.media.ic_menu_done'))
+            .width(32)
+            .height(32)
+            .fillColor(ACCENT_COLOR)
+        } else {
+          Image($r('app.media.ic_menu_hide_keyboard'))
+            .width(32)
+            .height(32)
+            .fillColor(KEY_COLOR)
+        }
       }
       .width(47)
       .height('100%')
       .justifyContent(FlexAlign.Center)
-      .onClick(() => this.dispatch(KeyboardCommand.HIDE))
+      .onClick(() => {
+        if (this.menuEditMode) {
+          this.exitMenuEditMode();
+        } else {
+          this.dispatch(KeyboardCommand.HIDE);
+        }
+      })
     }
     .width('100%')
     .height(42)
     .padding({ right: 2 })
     .backgroundColor(TOOLBAR_BG)
+  }
+
+  // 编辑态横向工具栏：自绘可滚动画布（不用 List 内置滚动，避免与拖拽抢触摸）；长按 300ms 拖拽排序，未满长按就滑动则横向滚动
+  @Builder
+  menuBarList(editable: boolean) {
+    if (editable) {
+      this.editableBar()
+    } else {
+      this.readonlyBar()
+    }
+  }
+
+  @Builder
+  readonlyBar() {
+    List() {
+      ForEach(this.menuBarItems, (id: string) => {
+        ListItem() {
+          this.menuBarItem(id)
+        }
+        .width(MENU_BAR_ITEM_WIDTH)
+        .height('100%')
+      }, (id: string) => id)
+    }
+    .listDirection(Axis.Horizontal)
+    .width(this.menuBarListWidth())
+    .height('100%')
+    .scrollBar(BarState.Off)
+    .edgeEffect(EdgeEffect.None)
+  }
+
+  @Builder
+  editableBar() {
+    Stack({ alignContent: Alignment.TopStart }) {
+      Row() {
+        ForEach(this.menuBarItems, (id: string, index: number) => {
+          Stack() {
+            this.menuBarItem(id)
+          }
+          .width(MENU_BAR_ITEM_WIDTH)
+          .height('100%')
+          .opacity(this.barDragId === id ? 0.25 : 1)
+          .onTouch((event: TouchEvent) => this.handleBarTouch(id, index, event))
+        }, (id: string) => id)
+      }
+      .width(this.menuBarItems.length * MENU_BAR_ITEM_WIDTH)
+      .height('100%')
+      .position({ x: -this.barScrollX, y: 0 })
+
+      if (this.barDragId.length > 0) {
+        Stack() {
+          this.barGhostItem(this.barDragId)
+        }
+        .width(MENU_BAR_ITEM_WIDTH)
+        .height('100%')
+        .position({ x: this.barDragGhostX, y: 0 })
+        .hitTestBehavior(HitTestMode.None)
+        .opacity(0.95)
+      }
+    }
+    .width(this.menuBarListWidth())
+    .height('100%')
+    .clip(true)
+  }
+
+  @Builder
+  barGhostItem(id: string) {
+    Stack() {
+      Stack() {
+        Image(MenuConfig.iconOf(id))
+          .width(28)
+          .height(28)
+          .fillColor(ICON_DIM)
+        Image($r('app.media.ic_menu_minus'))
+          .width(14)
+          .height(14)
+          .fillColor(ACCENT_COLOR)
+          .offset({ x: 9, y: -9 })
+      }
+      .width(34)
+      .height(34)
+      .borderRadius(17)
+      .backgroundColor(KEY_BG)
+      .shadow({ radius: 6, color: '#33000000', offsetX: 0, offsetY: 2 })
+    }
+    .width(MENU_BAR_ITEM_WIDTH)
+    .height('100%')
+  }
+
+  @Builder
+  menuBarItem(id: string) {
+    Stack() {
+      Stack() {
+        Image(MenuConfig.iconOf(id))
+          .width(28)
+          .height(28)
+          .fillColor(this.isMenuBarHighlighted(id) ? ACCENT_COLOR : ICON_DIM)
+        if (this.menuEditMode) {
+          Image($r('app.media.ic_menu_minus'))
+            .width(14)
+            .height(14)
+            .fillColor(ACCENT_COLOR)
+            .offset({ x: 9, y: -9 })
+        }
+      }
+      .width(34)
+      .height(34)
+      .borderRadius(17)
+      .backgroundColor(KEY_BG)
+    }
+    .width(MENU_BAR_ITEM_WIDTH)
+    .height('100%')
+    .onClick(() => this.onBarItemTap(id))
   }
 
   @Builder

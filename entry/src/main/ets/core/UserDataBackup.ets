@@ -43,7 +43,8 @@ interface ClipboardBackup {
   entries: ClipboardBackupEntry[];
 }
 
-// 鸿蒙没有可自定义的键盘菜单 / 侧边符号，布局模块只记录键盘类型与几何
+// 键盘菜单定制（keyboard_menu_order / keyboard_menu_bar）只影响键盘内菜单顺序与工具栏，不纳入备份；
+// 布局模块只记录键盘类型与几何
 interface KeyboardLayoutBackup {
   layout?: number;
   keyboardHeight?: number;

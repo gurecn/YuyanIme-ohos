@@ -54,6 +54,7 @@ export class KeyboardCommand {
   static readonly MORE_SETTINGS: string = 'moreSettings';
   static readonly ADJUST: string = 'adjust';
   static readonly ONE_HANDED: string = 'oneHanded';
+  static readonly CUSTOM_MENU: string = 'customMenu';
   static readonly RESET: string = 'reset';
   static readonly CANDIDATE_PANEL: string = 'candidatePanel';
 
