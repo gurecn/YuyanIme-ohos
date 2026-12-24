@@ -3,9 +3,9 @@ import { PageHeader } from '../components/PageHeader';
 import {
   SettingsCard, SettingsChoiceRow, SettingsDivider, SettingsPreviewBox, SettingsSectionTitle, SettingsSwitchRow
 } from '../components/SettingsUI';
-import {
-  ChineseInputPreview, DoublePinyinPreview, EmojiInputPreview
-} from '../components/SettingsPreviews';
+import { ChineseInputPreview } from '../components/previews/ChineseInputPreview';
+import { DoublePinyinPreview } from '../components/previews/DoublePinyinPreview';
+import { EmojiInputPreview } from '../components/previews/EmojiInputPreview';
 import { Settings } from '../core/Settings';
 import { PAGE_BG } from '../core/AppTheme';
 

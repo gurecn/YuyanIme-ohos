@@ -6,7 +6,7 @@ import {
   SettingsCard, SettingsDivider, SettingsFootnote, SettingsPreviewBox, SettingsSectionTitle, SettingsSliderRow,
   SettingsSwitchRow
 } from '../components/SettingsUI';
-import { ClipboardPreview } from '../components/SettingsPreviews';
+import { ClipboardPreview } from '../components/previews/ClipboardPreview';
 import { Settings } from '../core/Settings';
 import { Clipboard } from '../core/Clipboard';
 import { PrivacyManager } from '../core/PrivacyMode';

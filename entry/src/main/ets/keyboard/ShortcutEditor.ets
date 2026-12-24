@@ -1,9 +1,29 @@
 import { ShortcutItem, Shortcuts } from '../core/Shortcuts';
+import { TextSink } from './BaseKeyboard';
 
 export const EDITOR_FIELD_CONTENT: number = 0;
 export const EDITOR_FIELD_CODE: number = 1;
 // 编码长度上限
 const EDITOR_CODE_MAX_LENGTH: number = 30;
+
+// 键盘内编辑时把上屏接到草稿：文字只进当前字段，不会漏到目标应用
+export class DraftSink implements TextSink {
+  private append: (text: string) => void;
+  private remove: (count: number) => void;
+
+  constructor(append: (text: string) => void, remove: (count: number) => void) {
+    this.append = append;
+    this.remove = remove;
+  }
+
+  insert(text: string): void {
+    this.append(text);
+  }
+
+  deleteBackward(count: number): void {
+    this.remove(count);
+  }
+}
 
 export enum EditorEditResult {
   NONE = 0,

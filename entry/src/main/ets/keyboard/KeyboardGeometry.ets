@@ -9,6 +9,7 @@ import {
   KEYBOARD_HEIGHT_MIN_VP,
   KEYBOARD_WIDTH_MIN_RATIO,
   KEYBOARD_WIDTH_MIN_VP,
+  ONE_HANDED_BLANK_MIN_VP,
   ONE_HANDED_KEYBOARD_WIDTH_MIN_RATIO,
   ONE_HANDED_KEYBOARD_WIDTH_MIN_VP,
   PANEL_HEADER_HEIGHT_VP
@@ -79,6 +80,21 @@ export class KeyboardGeometry {
     const widthVp: number = KeyboardGeometry.contentWidthVp(availableWidthVp, widthRatio, oneHanded);
     const spareVp: number = Math.max(0, availableWidthVp - widthVp);
     return spareVp / 2 * (1 + KeyboardGeometry.clampOffsetRatio(offsetRatio));
+  }
+
+  // 单手模式空白侧宽度（vp）：右手贴右时留白在左，左手贴左时留白在右
+  static oneHandedBlankWidthVp(panelWidthVp: number, contentLeftVp: number, contentWidthVp: number,
+    rightHanded: boolean): number {
+    if (rightHanded) {
+      return Math.max(0, Math.min(panelWidthVp, contentLeftVp));
+    }
+    const keyboardRight: number = Math.min(panelWidthVp, contentLeftVp + contentWidthVp);
+    return Math.max(0, panelWidthVp - keyboardRight);
+  }
+
+  // 空白侧要放得下悬浮按钮才允许展开，否则收起后隐藏
+  static hasOneHandedControlSpace(blankWidthVp: number): boolean {
+    return blankWidthVp >= ONE_HANDED_BLANK_MIN_VP;
   }
 
   static applyCurrent(panel: inputMethodEngine.Panel, editing: boolean): void {

@@ -4,9 +4,10 @@ import {
   SettingsCard, SettingsChipsRow, SettingsDivider, SettingsPreviewBox, SettingsSectionTitle, SettingsSliderRow,
   SettingsSwitchRow
 } from '../components/SettingsUI';
-import {
-  CandidatePreview, InputAssistPreview, KeyPressPreview, Lx17LayoutPreview
-} from '../components/SettingsPreviews';
+import { CandidatePreview } from '../components/previews/CandidatePreview';
+import { InputAssistPreview } from '../components/previews/InputAssistPreview';
+import { KeyPressPreview } from '../components/previews/KeyPressPreview';
+import { Lx17LayoutPreview } from '../components/previews/Lx17LayoutPreview';
 import { Settings } from '../core/Settings';
 import { PAGE_BG } from '../core/AppTheme';
 
