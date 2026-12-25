@@ -24,6 +24,10 @@ export interface RimeStatusInfo {
 
 export const startup: (userDir: string, sharedDir: string, fullCheck: boolean) => boolean;
 
+/** 后台线程启动引擎并在同一把锁内选择方案，返回 Promise 避免阻塞输入法主线程 */
+export const startupAsync: (userDir: string, sharedDir: string, fullCheck: boolean,
+  schemaId: string) => Promise<boolean>;
+
 export const shutdown: () => void;
 
 export const isLicensed: () => boolean;

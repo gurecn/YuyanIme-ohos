@@ -28,6 +28,8 @@ export class PrivacyManager {
   private static context: common.Context | undefined = undefined;
   private static state: PrivacyState = { mode: 0, token: 0, updatedAt: 0 };
   private static applied: number = 0;
+  // 引擎启动与隐私重启共用一条串行队列，避免异步初始化与 shutdown 交叉
+  private static lifecycle: Promise<void> = Promise.resolve();
 
   static init(context: common.Context): void {
     PrivacyManager.context = context;
@@ -94,7 +96,7 @@ export class PrivacyManager {
   }
 
   // 引擎启动前：有待清理令牌时先删用户词库，避免旧词频被加载回来
-  static cleanupBeforeStart(context: common.Context): void {
+  private static cleanupBeforeStart(context: common.Context): void {
     PrivacyManager.init(context);
     if (!PrivacyManager.hasPendingCleanup()) {
       return;
@@ -103,7 +105,7 @@ export class PrivacyManager {
   }
 
   // 引擎启动后：下发隐私开关；无痕清理时清空常用语并记录已处理令牌
-  static applyAfterStart(context: common.Context): void {
+  private static applyAfterStart(context: common.Context): void {
     PrivacyManager.init(context);
     if (!RimeEngine.isPrepared()) {
       return;
@@ -120,21 +122,39 @@ export class PrivacyManager {
     }
   }
 
+  private static enqueue(task: () => Promise<void>): Promise<void> {
+    const next: Promise<void> = PrivacyManager.lifecycle.then(() => task());
+    PrivacyManager.lifecycle = next.catch(() => {});
+    return next;
+  }
+
+  // 扩展 onCreate 调用：串行完成清理、词库拷贝、引擎启动与隐私开关下发
+  static startEngine(context: common.Context): Promise<void> {
+    return PrivacyManager.enqueue(async () => {
+      PrivacyManager.init(context);
+      PrivacyManager.cleanupBeforeStart(context);
+      await RimeEngine.prepare(context);
+      PrivacyManager.applyAfterStart(context);
+    });
+  }
+
   // 键盘进程常驻：每次 inputStart 让新档位生效；有待清理令牌则重启引擎完成清理
-  static enforce(context: common.Context): void {
-    PrivacyManager.init(context);
-    if (PrivacyManager.hasPendingCleanup()) {
+  static enforce(context: common.Context): Promise<void> {
+    return PrivacyManager.enqueue(async () => {
+      PrivacyManager.init(context);
+      if (!PrivacyManager.hasPendingCleanup()) {
+        if (RimeEngine.isPrepared()) {
+          RimeEngine.setPrivacyMode(PrivacyManager.mode() !== PrivacyMode.Normal);
+        }
+        return;
+      }
       if (RimeEngine.isPrepared()) {
         RimeEngine.shutdown();
       }
       PrivacyManager.removeUserDictFiles(context);
-      RimeEngine.prepare(context);
+      await RimeEngine.prepare(context);
       PrivacyManager.applyAfterStart(context);
-      return;
-    }
-    if (RimeEngine.isPrepared()) {
-      RimeEngine.setPrivacyMode(PrivacyManager.mode() !== PrivacyMode.Normal);
-    }
+    });
   }
 
   private static normalize(mode: number): PrivacyMode {

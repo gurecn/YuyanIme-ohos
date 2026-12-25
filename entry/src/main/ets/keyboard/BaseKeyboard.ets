@@ -248,6 +248,10 @@ export abstract class BaseKeyboard {
   }
 
   sendKey(keycode: number): void {
+    // 引擎尚未就绪时 processKey 返回 false，继续走下分支会把按键当普通字符直接上屏
+    if (!RimeEngine.isPrepared()) {
+      return;
+    }
     try {
       const handled: boolean = RimeEngine.processKey(keycode, 0);
       if (!handled) {

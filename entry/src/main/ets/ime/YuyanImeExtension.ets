@@ -37,7 +37,9 @@ export default class YuyanImeExtension extends InputMethodExtensionAbility {
       hilog.info(DOMAIN, TAG, 'inputStart, show panel');
       this.inputActive = true;
       // 键盘进程常驻：应用侧改档后，新档位要在这里才能生效；待清理令牌会触发一次引擎重建
-      PrivacyManager.enforce(this.context);
+      PrivacyManager.enforce(this.context).catch((error: Error) => {
+        hilog.error(DOMAIN, TAG, 'enforce privacy failed: %{public}s', error.message);
+      });
       // 面板页可能晚于 inputStart 创建而错过事件，把客户端与控制器放进 AppStorage 供面板兜底读取
       AppStorage.setOrCreate('imeClient', client);
       AppStorage.setOrCreate('imeController', controller);
@@ -62,15 +64,17 @@ export default class YuyanImeExtension extends InputMethodExtensionAbility {
     this.ability.on('setSubtype', this.subtypeHandler);
     this.logSubtypes();
 
-    // 引擎初始化会加载词典与会话，放到面板创建之后再执行，避免阻塞扩展启动
+    // 引擎初始化会加载词典与会话，放到面板创建之后调度；
+    // 首次词库拷贝与 native 启动都在后台线程执行，不阻塞扩展启动和键盘弹出
     setTimeout(() => {
       try {
         // 有待清理令牌时先删用户词库再启动，避免旧词频被加载回来
         hilog.info(DOMAIN, TAG, 'prepare engine start root=%{public}s', RimeEngine.appDir(this.context));
-        PrivacyManager.cleanupBeforeStart(this.context);
-        const prepared: boolean = RimeEngine.prepare(this.context);
-        hilog.info(DOMAIN, TAG, 'engine ready=%{public}s', `${prepared}`);
-        PrivacyManager.applyAfterStart(this.context);
+        PrivacyManager.startEngine(this.context).then(() => {
+          hilog.info(DOMAIN, TAG, 'engine ready=%{public}s', `${RimeEngine.isPrepared()}`);
+        }).catch((error: Error) => {
+          hilog.error(DOMAIN, TAG, 'engine prepare failed: %{public}s', error.message);
+        });
       } catch (error) {
         hilog.error(DOMAIN, TAG, 'engine prepare failed: %{public}s', `${error}`);
       }

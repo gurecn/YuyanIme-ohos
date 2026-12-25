@@ -1,7 +1,9 @@
 import { common } from '@kit.AbilityKit';
+import { taskpool } from '@kit.ArkTS';
 import { fileIo as fs } from '@kit.CoreFileKit';
 import { hilog } from '@kit.PerformanceAnalysisKit';
 import yuyanrime, { RimeContextInfo } from 'libyuyanrime.so';
+import { copyRimeData } from './RimeDataTask';
 
 const DOMAIN: number = 0x3200;
 const TAG: string = 'YYIRime';
@@ -39,6 +41,7 @@ export class RimeEngine {
   static readonly EXPRESSION_INITIAL_WINDOW: number = 64;
   static readonly EXPRESSION_MAX_WINDOW: number = 4096;
   private static started: boolean = false;
+  private static preparing: Promise<boolean> | undefined = undefined;
   private static sharedDir: string = '';
   private static userDir: string = '';
 
@@ -61,66 +64,47 @@ export class RimeEngine {
     return `${RimeEngine.userDataDir(context)}/yuyan_phrases.txt`;
   }
 
-  // 旧版本的 rime 目录在模块沙箱下，个人词频与同步状态都在里面，换根目录时得搬走
-  private static relocateLegacyDir(context: common.Context, root: string): void {
-    const legacy: string = `${context.filesDir}/rime`;
-    const target: string = `${root}/rime`;
-    if (legacy === target) {
-      return;
-    }
-    for (const name of ['user', 'shared']) {
-      const from: string = `${legacy}/${name}`;
-      const to: string = `${target}/${name}`;
-      try {
-        if (!fs.accessSync(from) || fs.accessSync(to)) {
-          continue;
-        }
-        RimeEngine.copyTree(from, to);
-        hilog.info(DOMAIN, TAG, 'rime %{public}s dir moved to %{public}s', name, to);
-      } catch (error) {
-        hilog.error(DOMAIN, TAG, 'move rime %{public}s dir failed: %{public}s', name, `${error}`);
-      }
-    }
-  }
-
-  private static copyTree(from: string, to: string): void {
-    fs.mkdirSync(to, true);
-    for (const name of fs.listFileSync(from)) {
-      const src: string = `${from}/${name}`;
-      const dst: string = `${to}/${name}`;
-      if (fs.statSync(src).isDirectory()) {
-        RimeEngine.copyTree(src, dst);
-      } else {
-        fs.copyFileSync(src, dst);
-      }
-    }
-  }
-
-  static prepare(context: common.Context): boolean {
+  static prepare(context: common.Context): Promise<boolean> {
     if (RimeEngine.started) {
-      return true;
+      return Promise.resolve(true);
     }
+    if (RimeEngine.preparing !== undefined) {
+      return RimeEngine.preparing;
+    }
+    const task: Promise<boolean> = RimeEngine.runPrepare(context).then((ok: boolean) => {
+      RimeEngine.started = ok;
+      RimeEngine.preparing = undefined;
+      AppStorage.setOrCreate('rimeReady', ok);
+      return ok;
+    }).catch((error: Error) => {
+      hilog.error(DOMAIN, TAG, 'rime prepare failed: %{public}s', `${error}`);
+      RimeEngine.started = false;
+      RimeEngine.preparing = undefined;
+      AppStorage.setOrCreate('rimeReady', false);
+      return false;
+    });
+    RimeEngine.preparing = task;
+    return task;
+  }
+
+  private static async runPrepare(context: common.Context): Promise<boolean> {
     const root: string = RimeEngine.appDir(context);
-    RimeEngine.relocateLegacyDir(context, root);
     RimeEngine.sharedDir = `${root}/rime/shared`;
     RimeEngine.userDir = `${root}/rime/user`;
-    try {
-      RimeEngine.ensureData(context);
-    } catch (error) {
-      hilog.error(DOMAIN, TAG, 'ensure rime data failed: %{public}s', `${error}`);
+    const dataReady: boolean = await RimeEngine.ensureData(context, root);
+    if (!dataReady) {
       return false;
     }
     try {
-      RimeEngine.started = yuyanrime.startup(RimeEngine.userDir, RimeEngine.sharedDir, false);
+      const started: boolean = await yuyanrime.startupAsync(RimeEngine.userDir, RimeEngine.sharedDir, false, 'pinyin');
+      if (!started) {
+        hilog.error(DOMAIN, TAG, 'rime startup failed');
+      }
+      return started;
     } catch (error) {
       hilog.error(DOMAIN, TAG, 'rime startup failed: %{public}s', `${error}`);
-      RimeEngine.started = false;
+      return false;
     }
-    if (RimeEngine.started) {
-      RimeEngine.ensureSchema('pinyin');
-    }
-    AppStorage.setOrCreate('rimeReady', RimeEngine.started);
-    return RimeEngine.started;
   }
 
   static isPrepared(): boolean {
@@ -139,6 +123,9 @@ export class RimeEngine {
 
   // 隐私开关可随时下发，无需重建引擎
   static setPrivacyMode(enabled: boolean): boolean {
+    if (!RimeEngine.started) {
+      return false;
+    }
     try {
       return yuyanrime.setPrivacyMode(enabled);
     } catch (error) {
@@ -148,6 +135,9 @@ export class RimeEngine {
   }
 
   static clearPhrases(): boolean {
+    if (!RimeEngine.started) {
+      return false;
+    }
     try {
       return yuyanrime.clearPhrases();
     } catch (error) {
@@ -157,6 +147,9 @@ export class RimeEngine {
   }
 
   static ensureSchema(schemaId: string): boolean {
+    if (!RimeEngine.started) {
+      return false;
+    }
     try {
       if (yuyanrime.getCurrentSchema() === schemaId) {
         return true;
@@ -182,26 +175,89 @@ export class RimeEngine {
     }
   }
 
-  private static ensureData(context: common.Context): void {
+  private static async ensureData(context: common.Context, root: string): Promise<boolean> {
     RimeEngine.ensureDir(`${RimeEngine.sharedDir}/build`);
     RimeEngine.ensureDir(`${RimeEngine.sharedDir}/opencc`);
     RimeEngine.ensureDir(RimeEngine.userDir);
-    // 放在词库版本判断之前：历史版本从未带过 OpenCC，已标记 data-v0 的安装也要补齐，
-    // 而按单个文件存在与否复制可以避免为此重拷上百兆的 build/*.bin
-    for (const name of RAW_OPENCC_FILES) {
-      const targetPath = `${RimeEngine.sharedDir}/${name}`;
-      if (!fs.accessSync(targetPath)) {
-        RimeEngine.copyRawFile(context, `rime/${name}`, targetPath);
+    const rawPaths: string[] = [];
+    const rawFds: number[] = [];
+    const rawOffsets: number[] = [];
+    const rawLengths: number[] = [];
+    const targetPaths: string[] = [];
+    try {
+      // 放在词库版本判断之前：历史版本从未带过 OpenCC，已标记 data-v0 的安装也要补齐，
+      // 而按单个文件存在与否复制可以避免为此重拷上百兆的 build/*.bin
+      for (const name of RAW_OPENCC_FILES) {
+        const targetPath: string = `${RimeEngine.sharedDir}/${name}`;
+        if (!fs.accessSync(targetPath)) {
+          RimeEngine.addRawJob(context, `rime/${name}`, targetPath, rawPaths, rawFds, rawOffsets, rawLengths,
+            targetPaths);
+        }
+      }
+      const marker: string = RimeEngine.readMarker();
+      const writeMarker: boolean = marker !== DATA_VERSION;
+      if (writeMarker) {
+        for (const name of RAW_DATA_FILES) {
+          RimeEngine.addRawJob(context, `rime/${name}`, `${RimeEngine.sharedDir}/${name}`, rawPaths, rawFds,
+            rawOffsets, rawLengths, targetPaths);
+        }
+      }
+      const legacyRoot: string = `${context.filesDir}/rime`;
+      const targetRoot: string = `${root}/rime`;
+      const relocate: boolean = RimeEngine.legacyDirsNeedMove(context, root);
+      if (rawFds.length === 0 && !relocate) {
+        return true;
+      }
+      const markerPath: string = `${RimeEngine.sharedDir}/.data_version`;
+      const result: Object = await taskpool.execute(copyRimeData, rawFds, rawOffsets, rawLengths, targetPaths,
+        markerPath, DATA_VERSION, writeMarker, legacyRoot, targetRoot, relocate);
+      const error: string = result as string;
+      if (error.length > 0) {
+        hilog.error(DOMAIN, TAG, 'copy rime data failed: %{public}s', error);
+        return false;
+      }
+      return true;
+    } catch (error) {
+      hilog.error(DOMAIN, TAG, 'ensure rime data failed: %{public}s', `${error}`);
+      return false;
+    } finally {
+      for (const rawPath of rawPaths) {
+        try {
+          context.resourceManager.closeRawFdSync(rawPath);
+        } catch (error) {
+          hilog.error(DOMAIN, TAG, 'close raw file %{public}s failed: %{public}s', rawPath, `${error}`);
+        }
       }
     }
-    if (RimeEngine.readMarker() === DATA_VERSION) {
-      return;
-    }
+  }
 
-    for (const name of RAW_DATA_FILES) {
-      RimeEngine.copyRawFile(context, `rime/${name}`, `${RimeEngine.sharedDir}/${name}`);
+  private static addRawJob(context: common.Context, rawPath: string, targetPath: string, rawPaths: string[],
+    rawFds: number[], rawOffsets: number[], rawLengths: number[], targetPaths: string[]): void {
+    const descriptor = context.resourceManager.getRawFdSync(rawPath);
+    rawPaths.push(rawPath);
+    rawFds.push(descriptor.fd);
+    rawOffsets.push(descriptor.offset);
+    rawLengths.push(descriptor.length);
+    targetPaths.push(targetPath);
+  }
+
+  // 旧版本的 rime 目录在模块沙箱下，个人词频与同步状态都在里面，换根目录时得搬走
+  private static legacyDirsNeedMove(context: common.Context, root: string): boolean {
+    const legacy: string = `${context.filesDir}/rime`;
+    const target: string = `${root}/rime`;
+    if (legacy === target) {
+      return false;
     }
-    RimeEngine.writeMarker();
+    for (const name of ['user', 'shared']) {
+      try {
+        if (fs.accessSync(`${legacy}/${name}`) && !fs.accessSync(`${target}/${name}`)) {
+          return true;
+        }
+      } catch (error) {
+        // 访问失败按无需迁移处理
+      }
+    }
+    return false;
   }
 
   private static readMarker(): string {
@@ -212,85 +268,107 @@ export class RimeEngine {
     return fs.readTextSync(markerPath);
   }
 
-  private static writeMarker(): void {
-    const markerPath = `${RimeEngine.sharedDir}/.data_version`;
-    const file = fs.openSync(markerPath, fs.OpenMode.CREATE | fs.OpenMode.READ_WRITE | fs.OpenMode.TRUNC);
-    try {
-      fs.writeSync(file.fd, DATA_VERSION);
-    } finally {
-      fs.closeSync(file);
-    }
-  }
-
-  private static copyRawFile(context: common.Context, rawPath: string, targetPath: string): void {
-    const content: Uint8Array = context.resourceManager.getRawFileContentSync(rawPath);
-    const file = fs.openSync(targetPath, fs.OpenMode.CREATE | fs.OpenMode.READ_WRITE | fs.OpenMode.TRUNC);
-    try {
-      fs.writeSync(file.fd, content.buffer as ArrayBuffer);
-    } finally {
-      fs.closeSync(file);
-    }
-  }
-
   static processKey(keycode: number, mask: number): boolean {
+    if (!RimeEngine.started) {
+      return false;
+    }
     return yuyanrime.processKey(keycode, mask);
   }
 
   static getCommit(): string {
+    if (!RimeEngine.started) {
+      return '';
+    }
     const text: string | null = yuyanrime.getCommit();
     return text === null ? '' : text;
   }
 
   static getContext(): RimeContextInfo | undefined {
+    if (!RimeEngine.started) {
+      return undefined;
+    }
     const context: RimeContextInfo | null = yuyanrime.getContext();
     return context === null ? undefined : context;
   }
 
   static selectCandidate(index: number): boolean {
+    if (!RimeEngine.started) {
+      return false;
+    }
     return yuyanrime.selectCandidate(index);
   }
 
   // 只有用户词典里学来的词才允许删除，系统词库中的词返回 false
   static isUserDictCandidate(index: number): boolean {
+    if (!RimeEngine.started) {
+      return false;
+    }
     return yuyanrime.isUserDictCandidate(index);
   }
 
   static deleteUserDictCandidate(index: number): boolean {
+    if (!RimeEngine.started) {
+      return false;
+    }
     return yuyanrime.deleteCandidate(index);
   }
 
   static associates(word: string): string[] {
+    if (!RimeEngine.started) {
+      return [];
+    }
     return yuyanrime.getAssociateList(word);
   }
 
   static selectAssociate(index: number): boolean {
+    if (!RimeEngine.started) {
+      return false;
+    }
     return yuyanrime.selectAssociate(index);
   }
 
   static clearComposition(): void {
+    if (!RimeEngine.started) {
+      return;
+    }
     yuyanrime.clearComposition();
   }
 
   static setOption(name: string, value: boolean): void {
+    if (!RimeEngine.started) {
+      return;
+    }
     yuyanrime.setOption(name, value);
   }
 
   static setPageSize(pageSize: number): void {
+    if (!RimeEngine.started) {
+      return;
+    }
     yuyanrime.setPageSize(pageSize);
   }
 
   static pinyins(): string[] {
+    if (!RimeEngine.started) {
+      return [];
+    }
     const raw: string = yuyanrime.getRimePinyins();
     return raw.split('\n').filter(s => s.length > 0);
   }
 
   static selectPinyin(index: number): boolean {
+    if (!RimeEngine.started) {
+      return false;
+    }
     return yuyanrime.selectRimePinyin(index);
   }
 
   // 算式候选：返回 null 表示算式顶到了窗口左边界，需要按更大的窗口重取；
   // 空数组表示窗口里没有算式
   static expressionCandidates(text: string, window: number): string[] | null {
+    if (!RimeEngine.started) {
+      return [];
+    }
     const raw: string = yuyanrime.getYuyanExpressionCandidates(text, window);
     if (raw === '2') {
       return null;
