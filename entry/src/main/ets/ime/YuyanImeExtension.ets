@@ -4,6 +4,7 @@ import { BusinessError } from '@kit.BasicServicesKit';
 import { hilog } from '@kit.PerformanceAnalysisKit';
 import { RimeEngine } from '../core/RimeEngine';
 import { Settings } from '../core/Settings';
+import { EngineControl } from '../core/EngineControl';
 import { PrivacyManager } from '../core/PrivacyMode';
 import { KeyboardGeometry } from '../keyboard/KeyboardGeometry';
 
@@ -23,6 +24,8 @@ export default class YuyanImeExtension extends InputMethodExtensionAbility {
 
   onCreate(want: Want): void {
     Settings.init(this.context);
+    // 宿主应用导入导出常用语与用户词库时要靠这里的轮询把引擎收起来再放开
+    EngineControl.start(this.context);
     hilog.info(DOMAIN, TAG, 'ime extension onCreate');
     try {
       const mode: inputMethodEngine.SecurityMode = this.ability.getSecurityMode();
@@ -180,5 +183,10 @@ export default class YuyanImeExtension extends InputMethodExtensionAbility {
       this.panel = undefined;
       this.panelReady = false;
     }
+    // 先停掉协调轮询，避免最后一次 resume 排在 shutdown 之后把引擎又拉起来
+    EngineControl.stop();
+    PrivacyManager.shutdownEngine().catch((error: Error) => {
+      hilog.error(DOMAIN, TAG, 'engine shutdown failed: %{public}s', error.message);
+    });
   }
 }

@@ -28,6 +28,8 @@ export class PrivacyManager {
   private static context: common.Context | undefined = undefined;
   private static state: PrivacyState = { mode: 0, token: 0, updatedAt: 0 };
   private static applied: number = 0;
+  // 宿主导入导出引擎文件期间收起引擎；重新拉起之前 inputStart 不能再启动引擎，否则锁又会被抢回去
+  private static paused: boolean = false;
   // 引擎启动与隐私重启共用一条串行队列，避免异步初始化与 shutdown 交叉
   private static lifecycle: Promise<void> = Promise.resolve();
 
@@ -131,6 +133,9 @@ export class PrivacyManager {
   // 扩展 onCreate 调用：串行完成清理、词库拷贝、引擎启动与隐私开关下发
   static startEngine(context: common.Context): Promise<void> {
     return PrivacyManager.enqueue(async () => {
+      if (PrivacyManager.paused) {
+        return;
+      }
       PrivacyManager.init(context);
       PrivacyManager.cleanupBeforeStart(context);
       await RimeEngine.prepare(context);
@@ -141,11 +146,15 @@ export class PrivacyManager {
   // 键盘进程常驻：每次 inputStart 让新档位生效；有待清理令牌则重启引擎完成清理
   static enforce(context: common.Context): Promise<void> {
     return PrivacyManager.enqueue(async () => {
+      if (PrivacyManager.paused) {
+        return;
+      }
       PrivacyManager.init(context);
       if (!PrivacyManager.hasPendingCleanup()) {
-        if (RimeEngine.isPrepared()) {
-          RimeEngine.setPrivacyMode(PrivacyManager.mode() !== PrivacyMode.Normal);
+        if (!RimeEngine.isPrepared()) {
+          await RimeEngine.prepare(context);
         }
+        PrivacyManager.applyAfterStart(context);
         return;
       }
       if (RimeEngine.isPrepared()) {
@@ -154,6 +163,38 @@ export class PrivacyManager {
       PrivacyManager.removeUserDictFiles(context);
       await RimeEngine.prepare(context);
       PrivacyManager.applyAfterStart(context);
+    });
+  }
+
+  // 宿主导入导出引擎自有文件前的协调入口：shutdown 会落盘待提交的用户词并释放 LevelDB 文件锁
+  static pauseEngine(): Promise<void> {
+    return PrivacyManager.enqueue(() => {
+      PrivacyManager.paused = true;
+      if (RimeEngine.isPrepared()) {
+        RimeEngine.shutdown();
+      }
+      return Promise.resolve();
+    });
+  }
+
+  // 宿主读写完成：按当前档位与清理令牌把引擎恢复回来
+  static resumeEngine(context: common.Context): Promise<void> {
+    return PrivacyManager.enqueue(async () => {
+      PrivacyManager.paused = false;
+      PrivacyManager.init(context);
+      PrivacyManager.cleanupBeforeStart(context);
+      await RimeEngine.prepare(context);
+      PrivacyManager.applyAfterStart(context);
+    });
+  }
+
+  // 扩展销毁时兜底：销毁会话并 finalize，落盘待提交的用户词并释放 LevelDB 文件锁
+  static shutdownEngine(): Promise<void> {
+    return PrivacyManager.enqueue(() => {
+      if (RimeEngine.isPrepared()) {
+        RimeEngine.shutdown();
+      }
+      return Promise.resolve();
     });
   }
 

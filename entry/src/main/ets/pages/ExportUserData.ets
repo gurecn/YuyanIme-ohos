@@ -19,6 +19,7 @@ const TAG: string = 'YYIRime';
 struct ExportUserData {
   @State selected: boolean[] = [];
   @State busy: boolean = false;
+  @State busyText: string = '正在打包…';
 
   private readonly moduleIds: string[] = UserDataBackup.allModules();
   private tempZip: string = '';
@@ -57,8 +58,12 @@ struct ExportUserData {
       return;
     }
     this.busy = true;
+    this.busyText = UserDataBackup.needsEnginePause(modules) ? '正在暂停键盘输入法…' : '正在打包…';
     try {
-      const result: BackupExportResult = await UserDataBackup.exportToCache(this.context(), modules);
+      const result: BackupExportResult = await UserDataBackup.exportToCache(this.context(), modules,
+        (text: string) => {
+          this.busyText = text;
+        });
       this.tempZip = result.zipPath;
       const documentPicker = new picker.DocumentViewPicker(this.context());
       const options = new picker.DocumentSaveOptions();
@@ -122,7 +127,7 @@ struct ExportUserData {
 
             BackupFooter({
               text: '系统词库、opencc 与应用资源不会打包进备份。\n'
-                + '本次仅导出主应用可管理的设置、键盘布局与剪贴板；常用语与自造词暂不包含。',
+                + '常用语与自造词由键盘进程持有，导出时会先临时收起输入法引擎，完成后自动恢复。',
               bottom: 24
             })
           }
@@ -136,7 +141,7 @@ struct ExportUserData {
       .height('100%')
 
       if (this.busy) {
-        BackupLoading({ text: '正在打包…' })
+        BackupLoading({ text: this.busyText })
       }
     }
     .width('100%')

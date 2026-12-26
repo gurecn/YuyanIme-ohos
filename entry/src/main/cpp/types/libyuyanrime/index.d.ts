@@ -92,3 +92,6 @@ export const setPrivacyMode: (enabled: boolean) => boolean;
 
 /** 清空常用语（需引擎已启动且授权有效），完成后内存与文件都会回到默认值 */
 export const clearPhrases: () => boolean;
+
+/** 探测 userDir 下各 *.userdb 的文件锁是否被其它进程持有；宿主应用直接读写用户词库前先用它判断 */
+export const isUserDictLocked: (userDir: string) => boolean;

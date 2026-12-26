@@ -153,11 +153,14 @@ struct ImportUserData {
     if (this.busy || this.tempZip.length === 0) {
       return;
     }
+    const modules: string[] = selectedModules(this.availableIds, this.selected);
     this.busy = true;
-    this.loadingText = '正在导入…';
+    this.loadingText = UserDataBackup.needsEnginePause(modules) ? '正在暂停键盘输入法…' : '正在导入…';
     try {
       const result: BackupImportResult = await UserDataBackup.importFromCache(
-        this.context(), this.tempZip, selectedModules(this.availableIds, this.selected), this.overwrite);
+        this.context(), this.tempZip, modules, this.overwrite, (text: string) => {
+          this.loadingText = text;
+        });
       this.releaseImport();
       showAlert(this.getUIContext(), '导入完成', this.successMessage(result.applied), () => {
         this.getUIContext().getRouter().back();
@@ -237,7 +240,8 @@ struct ImportUserData {
               .width('100%')
               .backgroundColor(CARD_BG)
 
-              BackupFooter({ text: '设置、键盘布局与剪贴板在导入后立即生效。本次备份不含常用语与自造词。' })
+              BackupFooter({ text: '设置、键盘布局、常用语与自造词在导入后立即生效。\n'
+                + '常用语与自造词由键盘进程持有，导入时会先临时收起输入法引擎，完成后自动恢复。' })
 
               this.sectionTitle('导入方式')
               Column() {
@@ -312,7 +316,7 @@ struct ImportUserData {
               .fontWeight(FontWeight.Medium)
               .fontColor(TITLE_COLOR)
               .textAlign(TextAlign.Center)
-            Text('请选择由语燕导出的 .zip 备份文件，\n导入前可选择模块与合并 / 覆盖方式。\n本次备份不含常用语与自造词。')
+            Text('请选择由语燕导出的 .zip 备份文件，\n导入前可选择模块与合并 / 覆盖方式。')
               .fontSize(13)
               .fontColor(DETAIL_COLOR)
               .lineHeight(20)

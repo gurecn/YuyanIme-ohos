@@ -3,6 +3,8 @@ import { fileIo as fs } from '@kit.CoreFileKit';
 import { zlib } from '@kit.BasicServicesKit';
 import { util } from '@kit.ArkTS';
 import { hilog } from '@kit.PerformanceAnalysisKit';
+import { EngineControl } from './EngineControl';
+import { RimeEngine } from './RimeEngine';
 import { Settings } from './Settings';
 import { Clipboard, ClipboardItem } from './Clipboard';
 
@@ -11,11 +13,18 @@ const TAG: string = 'YYIRime';
 
 const FORMAT_VERSION: number = 2;
 const MODULE_SETTINGS: string = 'settings';
+const MODULE_PHRASES: string = 'phrases';
+const MODULE_USER_DICT: string = 'user_dict';
 const MODULE_KEYBOARD_LAYOUT: string = 'keyboard_layout';
 const MODULE_CLIPBOARD: string = 'clipboard';
-// 固定顺序决定 metadata.modules 与导入勾选的展示顺序
-const MODULE_ORDER: string[] = [MODULE_SETTINGS, MODULE_KEYBOARD_LAYOUT, MODULE_CLIPBOARD];
-const DEFAULT_MODULES: string[] = [MODULE_SETTINGS, MODULE_KEYBOARD_LAYOUT];
+// 固定顺序决定 metadata.modules 与导入勾选的展示顺序，与 Android 的模块声明保持一致
+const MODULE_ORDER: string[] =
+  [MODULE_SETTINGS, MODULE_PHRASES, MODULE_USER_DICT, MODULE_KEYBOARD_LAYOUT, MODULE_CLIPBOARD];
+const DEFAULT_MODULES: string[] =
+  [MODULE_SETTINGS, MODULE_PHRASES, MODULE_USER_DICT, MODULE_KEYBOARD_LAYOUT];
+// 常用语与用户词库由引擎持有，zip 里的位置与 Android 相同，两端可直接互导
+const PHRASE_HEADER: string = '# yuyan phrases: codes<TAB>keep<TAB>updated_at<TAB>content';
+const USER_DICT_DIR: string = 'user_dict/rime';
 
 interface SettingValue {
   type: string;
@@ -42,6 +51,19 @@ interface ClipboardBackupEntry {
 interface ClipboardBackup {
   entries: ClipboardBackupEntry[];
 }
+
+interface PhraseBackupEntry {
+  codes: string[];
+  content: string;
+  keep: boolean;
+  updatedAt: number;
+}
+
+interface PhrasesBackup {
+  entries: PhraseBackupEntry[];
+}
+
+export type BackupProgress = (text: string) => void;
 
 // 键盘菜单定制（keyboard_menu_order / keyboard_menu_bar）只影响键盘内菜单顺序与工具栏，不纳入备份；
 // 布局模块只记录键盘类型与几何
@@ -105,8 +127,8 @@ export interface BackupImportResult {
 }
 
 // 用户数据导出 / 导入：与 Android、iOS 共用 formatVersion 2 的分模块 zip。
-// 当前只打包主应用可直接读写的数据（设置、键盘布局与几何、剪贴板历史）；
-// 常用语与自造词由键盘进程写入引擎沙箱，待两端数据同步方案统一后再纳入备份。
+// 常用语与用户自造词由常驻的键盘扩展进程持有（LevelDB 文件锁 + 进程内缓存），读写这两项
+// 之前先经 EngineControl.runPaused 让扩展收起引擎，完成后扩展自己把引擎恢复回来。
 export class UserDataBackup {
   static allModules(): string[] {
     return MODULE_ORDER.slice();
@@ -120,6 +142,12 @@ export class UserDataBackup {
     if (id === MODULE_SETTINGS) {
       return '设置';
     }
+    if (id === MODULE_PHRASES) {
+      return '常用语';
+    }
+    if (id === MODULE_USER_DICT) {
+      return '自造词';
+    }
     if (id === MODULE_KEYBOARD_LAYOUT) {
       return '键盘布局与大小';
     }
@@ -132,6 +160,12 @@ export class UserDataBackup {
   static moduleDetail(id: string): string {
     if (id === MODULE_SETTINGS) {
       return '输入设置、按键音效与候选词字号';
+    }
+    if (id === MODULE_PHRASES) {
+      return '自定义短语与快捷编码';
+    }
+    if (id === MODULE_USER_DICT) {
+      return '输入学习得到的词与词频';
     }
     if (id === MODULE_KEYBOARD_LAYOUT) {
       return '键盘类型、高度、宽度与位置';
@@ -149,7 +183,8 @@ export class UserDataBackup {
       + `_${pad(date.getHours())}-${pad(date.getMinutes())}-${pad(date.getSeconds())}.zip`;
   }
 
-  static async exportToCache(context: common.Context, modules: string[]): Promise<BackupExportResult> {
+  static async exportToCache(context: common.Context, modules: string[],
+    onProgress?: BackupProgress): Promise<BackupExportResult> {
     const selected: string[] = UserDataBackup.normalizeModules(modules);
     if (selected.length === 0) {
       throw new Error('请至少选择一个导出模块');
@@ -157,18 +192,13 @@ export class UserDataBackup {
     const dir: string = `${context.cacheDir}/yuyan_backup_export_${Date.now()}`;
     UserDataBackup.removePath(dir);
     UserDataBackup.ensureDir(dir);
-    if (selected.indexOf(MODULE_SETTINGS) >= 0) {
-      Settings.init(context);
-      UserDataBackup.writeJson(`${dir}/settings.json`, UserDataBackup.collectSettings());
-    }
-    if (selected.indexOf(MODULE_KEYBOARD_LAYOUT) >= 0) {
-      UserDataBackup.writeJson(`${dir}/keyboard_layout.json`, UserDataBackup.collectKeyboardLayout());
-    }
-    if (selected.indexOf(MODULE_CLIPBOARD) >= 0) {
-      Clipboard.init(context);
-      Clipboard.refresh();
-      const clipboard: ClipboardBackup = { entries: UserDataBackup.collectClipboard() };
-      UserDataBackup.writeJson(`${dir}/clipboard.json`, clipboard);
+    const collect: () => Promise<void> = async (): Promise<void> => {
+      UserDataBackup.collectModules(context, dir, selected, onProgress);
+    };
+    if (UserDataBackup.needsEngineFiles(selected)) {
+      await EngineControl.runPaused(context, collect);
+    } else {
+      await collect();
     }
 
     const bundleInfo: bundleManager.BundleInfo =
@@ -186,12 +216,52 @@ export class UserDataBackup {
     const zipPath: string = `${context.cacheDir}/yuyan_backup_export_${Date.now()}.zip`;
     UserDataBackup.removePath(zipPath);
     try {
+      if (onProgress !== undefined) {
+        onProgress('正在打包…');
+      }
       await zlib.compressFile(dir, zipPath,
         { level: zlib.CompressLevel.COMPRESS_LEVEL_DEFAULT_COMPRESSION });
     } finally {
       UserDataBackup.removePath(dir);
     }
     return { zipPath: zipPath, fileName: UserDataBackup.fileName() };
+  }
+
+  private static needsEngineFiles(selected: string[]): boolean {
+    return selected.indexOf(MODULE_PHRASES) >= 0 || selected.indexOf(MODULE_USER_DICT) >= 0;
+  }
+
+  // 页面据此决定等待提示：这两项要先把常驻的键盘引擎收起来，会多花一两秒
+  static needsEnginePause(modules: string[]): boolean {
+    return UserDataBackup.needsEngineFiles(UserDataBackup.normalizeModules(modules));
+  }
+
+  private static collectModules(context: common.Context, dir: string, selected: string[],
+    onProgress?: BackupProgress): void {
+    if (onProgress !== undefined && UserDataBackup.needsEngineFiles(selected)) {
+      onProgress('正在读取引擎数据…');
+    }
+    if (selected.indexOf(MODULE_SETTINGS) >= 0) {
+      Settings.init(context);
+      UserDataBackup.writeJson(`${dir}/settings.json`, UserDataBackup.collectSettings());
+    }
+    if (selected.indexOf(MODULE_PHRASES) >= 0) {
+      const phrases: PhrasesBackup =
+        { entries: UserDataBackup.readPhraseFile(RimeEngine.phraseFile(context)) };
+      UserDataBackup.writeJson(`${dir}/phrases.json`, phrases);
+    }
+    if (selected.indexOf(MODULE_USER_DICT) >= 0) {
+      UserDataBackup.copyOutUserDict(context, dir);
+    }
+    if (selected.indexOf(MODULE_KEYBOARD_LAYOUT) >= 0) {
+      UserDataBackup.writeJson(`${dir}/keyboard_layout.json`, UserDataBackup.collectKeyboardLayout());
+    }
+    if (selected.indexOf(MODULE_CLIPBOARD) >= 0) {
+      Clipboard.init(context);
+      Clipboard.refresh();
+      const clipboard: ClipboardBackup = { entries: UserDataBackup.collectClipboard() };
+      UserDataBackup.writeJson(`${dir}/clipboard.json`, clipboard);
+    }
   }
 
   static async inspect(context: common.Context, zipPath: string): Promise<BackupInfo> {
@@ -222,7 +292,7 @@ export class UserDataBackup {
   }
 
   static async importFromCache(context: common.Context, zipPath: string, modules: string[],
-    overwrite: boolean): Promise<BackupImportResult> {
+    overwrite: boolean, onProgress?: BackupProgress): Promise<BackupImportResult> {
     const selected: string[] = UserDataBackup.normalizeModules(modules);
     if (selected.length === 0) {
       throw new Error('请至少选择一个导入模块');
@@ -234,24 +304,40 @@ export class UserDataBackup {
       await zlib.decompressFile(zipPath, dir);
       const metadata: BackupMetadata = UserDataBackup.readMetadata(dir);
       const declared: string[] = metadata.modules === undefined ? [] : metadata.modules;
-      const applied: BackupModuleCount[] = [];
-      Settings.init(context);
+      const targets: string[] = [];
       for (const id of MODULE_ORDER) {
-        if (selected.indexOf(id) < 0 || declared.indexOf(id) < 0) {
-          continue;
-        }
-        let count: number = 0;
-        if (id === MODULE_SETTINGS) {
-          count = UserDataBackup.applySettings(dir);
-        } else if (id === MODULE_KEYBOARD_LAYOUT) {
-          count = UserDataBackup.applyKeyboardLayout(dir);
-        } else if (id === MODULE_CLIPBOARD) {
-          count = UserDataBackup.applyClipboard(context, dir, overwrite);
-        }
-        if (count > 0) {
-          applied.push({ id: id, count: count });
+        if (selected.indexOf(id) >= 0 && declared.indexOf(id) >= 0) {
+          targets.push(id);
         }
       }
+      const apply: () => Promise<BackupModuleCount[]> = async (): Promise<BackupModuleCount[]> => {
+        if (onProgress !== undefined && UserDataBackup.needsEngineFiles(targets)) {
+          onProgress('正在写入引擎数据…');
+        }
+        const result: BackupModuleCount[] = [];
+        Settings.init(context);
+        for (const id of targets) {
+          let count: number = 0;
+          if (id === MODULE_SETTINGS) {
+            count = UserDataBackup.applySettings(dir);
+          } else if (id === MODULE_PHRASES) {
+            count = UserDataBackup.applyPhrases(context, dir, overwrite);
+          } else if (id === MODULE_USER_DICT) {
+            count = UserDataBackup.applyUserDict(context, dir, overwrite);
+          } else if (id === MODULE_KEYBOARD_LAYOUT) {
+            count = UserDataBackup.applyKeyboardLayout(dir);
+          } else if (id === MODULE_CLIPBOARD) {
+            count = UserDataBackup.applyClipboard(context, dir, overwrite);
+          }
+          if (count > 0) {
+            result.push({ id: id, count: count });
+          }
+        }
+        return result;
+      };
+      const applied: BackupModuleCount[] = UserDataBackup.needsEngineFiles(targets)
+        ? await EngineControl.runPaused(context, apply)
+        : await apply();
       if (applied.length === 0) {
         throw new Error('所选模块没有可导入的数据');
       }
@@ -634,6 +720,279 @@ export class UserDataBackup {
     return items.length;
   }
 
+  // ---- 常用语 ----
+  // 引擎侧格式：codes<TAB>keep<TAB>updated_at<TAB>content，转义规则与 librime PhraseStore 一致。
+  // 宿主只在引擎收起时读写；扩展重新启动时按文件内容重建内存，常用语不需要额外的交接。
+  private static readPhraseFile(path: string): PhraseBackupEntry[] {
+    const entries: PhraseBackupEntry[] = [];
+    let text: string = '';
+    try {
+      if (!fs.accessSync(path)) {
+        return entries;
+      }
+      text = fs.readTextSync(path);
+    } catch (error) {
+      hilog.error(DOMAIN, TAG, 'read phrases file failed: %{public}s', `${error}`);
+      return entries;
+    }
+    for (const raw of text.split('\n')) {
+      const line: string = raw.endsWith('\r') ? raw.substring(0, raw.length - 1) : raw;
+      if (line.length === 0 || line.charAt(0) === '#') {
+        continue;
+      }
+      const fields: string[] = line.split('\t');
+      if (fields.length < 4) {
+        continue;
+      }
+      const codes: string[] = fields[0].split(',').filter((code: string) => code.trim().length > 0)
+        .map((code: string) => code.trim());
+      const content: string = UserDataBackup.unescapePhrase(fields[3]);
+      if (codes.length === 0 || content.length === 0) {
+        continue;
+      }
+      const parsed: number = Number.parseInt(fields[2].trim(), 10);
+      entries.push({
+        codes: codes,
+        content: content,
+        keep: fields[1].trim() === '1',
+        updatedAt: Number.isNaN(parsed) ? 0 : parsed
+      });
+    }
+    return entries;
+  }
+
+  private static writePhraseFile(path: string, entries: PhraseBackupEntry[]): void {
+    let text: string = `${PHRASE_HEADER}\n`;
+    for (const entry of entries) {
+      text += `${entry.codes.join(',')}\t${entry.keep ? '1' : '0'}\t${entry.updatedAt}\t`
+        + `${UserDataBackup.escapePhrase(entry.content)}\n`;
+    }
+    UserDataBackup.ensureDir(path.substring(0, path.lastIndexOf('/')));
+    // 先写临时文件再改名，避免引擎或下次导入读到写了一半的文件
+    const temp: string = `${path}.tmp`;
+    const file = fs.openSync(temp, fs.OpenMode.CREATE | fs.OpenMode.READ_WRITE | fs.OpenMode.TRUNC);
+    try {
+      fs.writeSync(file.fd, text);
+    } finally {
+      fs.closeSync(file);
+    }
+    try {
+      if (fs.accessSync(path)) {
+        fs.unlinkSync(path);
+      }
+      fs.renameSync(temp, path);
+    } catch (error) {
+      // 覆盖失败时退回直接写目标文件，至少不留下半截的临时文件
+      UserDataBackup.removePath(temp);
+      UserDataBackup.writeText(path, text);
+      hilog.error(DOMAIN, TAG, 'rename phrases file failed: %{public}s', `${error}`);
+    }
+  }
+
+  private static escapePhrase(content: string): string {
+    let text: string = '';
+    for (const ch of content) {
+      if (ch === '\\') {
+        text += '\\\\';
+      } else if (ch === '\t') {
+        text += '\\t';
+      } else if (ch === '\n') {
+        text += '\\n';
+      } else if (ch === '\r') {
+        text += '\\r';
+      } else {
+        text += ch;
+      }
+    }
+    return text;
+  }
+
+  private static unescapePhrase(value: string): string {
+    let text: string = '';
+    for (let i = 0; i < value.length; i++) {
+      const ch: string = value.charAt(i);
+      if (ch !== '\\' || i + 1 >= value.length) {
+        text += ch;
+        continue;
+      }
+      const next: string = value.charAt(++i);
+      if (next === 't') {
+        text += '\t';
+      } else if (next === 'n') {
+        text += '\n';
+      } else if (next === 'r') {
+        text += '\r';
+      } else {
+        text += next === '\\' ? '\\' : `\\${next}`;
+      }
+    }
+    return text;
+  }
+
+  // 备份包里的条目可能来自别的端，逐字段校验后再写入
+  private static validPhrases(backup: PhrasesBackup | undefined): PhraseBackupEntry[] {
+    const entries: PhraseBackupEntry[] = [];
+    if (backup === undefined || backup === null || !Array.isArray(backup.entries)) {
+      return entries;
+    }
+    const seen: Set<string> = new Set<string>();
+    for (const entry of backup.entries) {
+      if (entry === undefined || entry === null) {
+        continue;
+      }
+      const content: string = typeof entry.content === 'string' ? entry.content.trim() : '';
+      if (content.length === 0 || seen.has(content) || !Array.isArray(entry.codes)) {
+        continue;
+      }
+      const codes: string[] = entry.codes
+        .filter((code: string) => typeof code === 'string' && code.trim().length > 0)
+        .map((code: string) => code.trim().toLowerCase());
+      if (codes.length === 0) {
+        continue;
+      }
+      const updatedAt: number = typeof entry.updatedAt === 'number' && entry.updatedAt > 0
+        ? Math.round(entry.updatedAt) : Date.now();
+      seen.add(content);
+      entries.push({ codes: codes, content: content, keep: entry.keep === true, updatedAt: updatedAt });
+    }
+    return entries;
+  }
+
+  private static applyPhrases(context: common.Context, dir: string, overwrite: boolean): number {
+    const backup: PhrasesBackup | undefined =
+      UserDataBackup.readJson<PhrasesBackup>(`${dir}/phrases.json`);
+    const entries: PhraseBackupEntry[] = UserDataBackup.validPhrases(backup);
+    if (entries.length === 0) {
+      return 0;
+    }
+    const path: string = RimeEngine.phraseFile(context);
+    const merged: PhraseBackupEntry[] = overwrite ? [] : UserDataBackup.readPhraseFile(path);
+    const known: Set<string> = new Set<string>();
+    for (const item of merged) {
+      known.add(item.content);
+    }
+    let added: number = 0;
+    for (const entry of entries) {
+      if (known.has(entry.content)) {
+        continue;
+      }
+      known.add(entry.content);
+      merged.push(entry);
+      added++;
+    }
+    UserDataBackup.writePhraseFile(path, merged);
+    return overwrite ? merged.length : added;
+  }
+
+  // ---- 自造词 ----
+  // LevelDB 一个方案一个目录（如 pinyin.userdb），整套替换才不会混用两份 MANIFEST。
+  // zip 内位置与 Android 相同：user_dict/rime/<unit>/<文件>。
+  private static userDictUnits(root: string): string[] {
+    const units: string[] = [];
+    let names: string[] = [];
+    try {
+      if (!fs.accessSync(root)) {
+        return units;
+      }
+      names = fs.listFileSync(root);
+    } catch (error) {
+      return units;
+    }
+    for (const name of names) {
+      if (name.indexOf('.userdb') < 0 || !UserDataBackup.isSafeSegment(name)) {
+        continue;
+      }
+      try {
+        if (fs.statSync(`${root}/${name}`).isDirectory()) {
+          units.push(name);
+        }
+      } catch (error) {
+        hilog.error(DOMAIN, TAG, 'stat %{public}s failed: %{public}s', name, `${error}`);
+      }
+    }
+    return units;
+  }
+
+  private static isSafeSegment(name: string): boolean {
+    if (name.length === 0 || name.indexOf('/') >= 0) {
+      return false;
+    }
+    for (const ch of name) {
+      const code: number = ch.charCodeAt(0);
+      const isAlpha: boolean = (code >= 97 && code <= 122) || (code >= 65 && code <= 90);
+      const isDigit: boolean = code >= 48 && code <= 57;
+      if (!isAlpha && !isDigit && ch !== '.' && ch !== '_' && ch !== '-') {
+        return false;
+      }
+    }
+    return true;
+  }
+
+  private static copyOutUserDict(context: common.Context, dir: string): void {
+    const source: string = RimeEngine.userDataDir(context);
+    const units: string[] = UserDataBackup.userDictUnits(source);
+    if (units.length === 0) {
+      return;
+    }
+    const dest: string = `${dir}/${USER_DICT_DIR}`;
+    UserDataBackup.ensureDir(dest);
+    for (const unit of units) {
+      UserDataBackup.copyTree(`${source}/${unit}`, `${dest}/${unit}`);
+    }
+  }
+
+  private static copyTree(sourceDir: string, destDir: string): void {
+    UserDataBackup.ensureDir(destDir);
+    for (const name of fs.listFileSync(sourceDir)) {
+      const source: string = `${sourceDir}/${name}`;
+      if (fs.statSync(source).isDirectory()) {
+        UserDataBackup.copyTree(source, `${destDir}/${name}`);
+      } else if (UserDataBackup.isSafeSegment(name)) {
+        UserDataBackup.copyFile(source, `${destDir}/${name}`);
+      } else {
+        hilog.error(DOMAIN, TAG, 'skip unexpected user dict file: %{public}s', name);
+      }
+    }
+  }
+
+  private static applyUserDict(context: common.Context, dir: string, overwrite: boolean): number {
+    const sourceRoot: string = `${dir}/${USER_DICT_DIR}`;
+    const units: string[] = UserDataBackup.userDictUnits(sourceRoot);
+    if (units.length === 0) {
+      return 0;
+    }
+    const destRoot: string = RimeEngine.userDataDir(context);
+    // 暂存目录是 rime/user 的同级，整套解完之后才改名进位：
+    // 拷贝中途失败（磁盘满、进程被杀）时本机词库还是原样，不会留下半截 LevelDB
+    const stageRoot: string = `${destRoot}_stage`;
+    UserDataBackup.ensureDir(destRoot);
+    UserDataBackup.removePath(stageRoot);
+    UserDataBackup.ensureDir(stageRoot);
+    try {
+      for (const unit of units) {
+        UserDataBackup.copyTree(`${sourceRoot}/${unit}`, `${stageRoot}/${unit}`);
+      }
+      if (overwrite) {
+        for (const local of UserDataBackup.userDictUnits(destRoot)) {
+          UserDataBackup.removePath(`${destRoot}/${local}`);
+        }
+      }
+      for (const unit of units) {
+        const dest: string = `${destRoot}/${unit}`;
+        // 合并导入也是整套替换同名方案的用户词，半新半旧的 LevelDB 不可用
+        UserDataBackup.removePath(dest);
+        try {
+          fs.renameSync(`${stageRoot}/${unit}`, dest);
+        } catch (error) {
+          UserDataBackup.copyTree(`${stageRoot}/${unit}`, dest);
+        }
+      }
+    } finally {
+      UserDataBackup.removePath(stageRoot);
+    }
+    return units.length;
+  }
+
   // ---- 元数据与校验 ----
   private static readMetadata(dir: string): BackupMetadata {
     const path: string = `${dir}/metadata.json`;
@@ -660,6 +1019,14 @@ export class UserDataBackup {
       const backup: ClipboardBackup | undefined =
         UserDataBackup.readJson<ClipboardBackup>(`${dir}/clipboard.json`);
       return UserDataBackup.readClipboardItems(backup).length;
+    }
+    if (id === MODULE_PHRASES) {
+      const backup: PhrasesBackup | undefined =
+        UserDataBackup.readJson<PhrasesBackup>(`${dir}/phrases.json`);
+      return UserDataBackup.validPhrases(backup).length;
+    }
+    if (id === MODULE_USER_DICT) {
+      return UserDataBackup.userDictUnits(`${dir}/${USER_DICT_DIR}`).length;
     }
     if (id === MODULE_KEYBOARD_LAYOUT) {
       const backup: KeyboardLayoutBackup | undefined =
