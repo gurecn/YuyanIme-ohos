@@ -4,7 +4,7 @@ import { hilog } from '@kit.PerformanceAnalysisKit';
 import { PageHeader } from '../components/PageHeader';
 import {
   BackupCheckRow, BackupDivider, BackupFooter, BackupLoading, errorText, selectedModules, showAlert,
-  toggledSelection
+  showFullExperienceRequired, toggledSelection
 } from '../components/BackupPage';
 import { Settings } from '../core/Settings';
 import {
@@ -29,15 +29,19 @@ struct ImportUserData {
   @State busy: boolean = false;
   @State loadingText: string = '';
   @State backupDetail: string = '';
+  @State fullExperience: boolean = false;
 
   private tempZip: string = '';
   private didAutoPresent: boolean = false;
 
   aboutToAppear(): void {
     Settings.init(this.getUIContext().getHostContext() as common.Context);
+    this.refreshFullExperience();
   }
 
   onPageShow(): void {
+    this.refreshFullExperience();
+    this.applySelectionGate();
     if (!this.didAutoPresent) {
       this.didAutoPresent = true;
       this.pickFile();
@@ -52,10 +56,38 @@ struct ImportUserData {
     return this.getUIContext().getHostContext() as common.UIAbilityContext;
   }
 
-  private toggle(index: number): void {
-    if (!this.busy) {
-      this.selected = toggledSelection(this.selected, index);
+  private refreshFullExperience(): void {
+    this.fullExperience = UserDataBackup.isFullExperience(this.context());
+  }
+
+  private applySelectionGate(): void {
+    const next: boolean[] = [];
+    for (let i = 0; i < this.availableIds.length; i++) {
+      const allowed: boolean = this.isAllowed(this.availableIds[i]);
+      next.push(i < this.selected.length && this.selected[i] && allowed);
     }
+    this.selected = next;
+  }
+
+  private isAllowed(id: string): boolean {
+    return this.fullExperience || !UserDataBackup.requiresFullExperience(id);
+  }
+
+  private rowDetail(id: string, count: number): string {
+    const detail: string = `${UserDataBackup.moduleDetail(id)} · ${count} 项`;
+    return this.isAllowed(id) ? detail : `${detail} · 需开启完整体验模式`;
+  }
+
+  private toggle(index: number): void {
+    if (this.busy) {
+      return;
+    }
+    const id: string = this.availableIds[index];
+    if (!this.isAllowed(id)) {
+      showFullExperienceRequired(this.getUIContext(), this.context());
+      return;
+    }
+    this.selected = toggledSelection(this.selected, index);
   }
 
   private async pickFile(): Promise<void> {
@@ -95,9 +127,10 @@ struct ImportUserData {
 
   private adopt(info: BackupInfo, uri: string, tempPath: string): void {
     this.releaseImport();
+    this.refreshFullExperience();
     this.tempZip = tempPath;
     this.backupDetail = `${this.fileNameOf(uri)} · ${info.metadata.packageName} ${info.metadata.versionName}`;
-    const defaults: string[] = UserDataBackup.defaultModules();
+    const defaults: string[] = UserDataBackup.defaultModules(this.fullExperience);
     const ids: string[] = [];
     const counts: number[] = [];
     const selected: boolean[] = [];
@@ -117,6 +150,8 @@ struct ImportUserData {
     if (this.busy) {
       return;
     }
+    this.refreshFullExperience();
+    this.applySelectionGate();
     if (!this.hasImport) {
       this.pickFile();
       return;
@@ -205,6 +240,16 @@ struct ImportUserData {
     }
   }
 
+  private footerText(): string {
+    const base: string = '设置、键盘布局、常用语与自造词在导入后立即生效。\n'
+      + '常用语与自造词由键盘进程持有，导入时会先临时收起输入法引擎，完成后自动恢复。';
+    if (this.fullExperience) {
+      return base;
+    }
+    return '当前为「基础模式」，常用语、自造词与剪贴板历史暂不可用，点击灰显项可前往系统设置开启「完整体验模式」。\n'
+      + base;
+  }
+
   build() {
     Stack() {
       Column() {
@@ -226,8 +271,9 @@ struct ImportUserData {
                 ForEach(this.availableIds, (id: string, index: number) => {
                   BackupCheckRow({
                     title: UserDataBackup.moduleLabel(id),
-                    detail: `${UserDataBackup.moduleDetail(id)} · ${this.availableCounts[index]} 项`,
+                    detail: this.rowDetail(id, this.availableCounts[index]),
                     selected: this.selected[index],
+                    disabled: !this.isAllowed(id),
                     onTap: () => {
                       this.toggle(index);
                     }
@@ -240,8 +286,7 @@ struct ImportUserData {
               .width('100%')
               .backgroundColor(CARD_BG)
 
-              BackupFooter({ text: '设置、键盘布局、常用语与自造词在导入后立即生效。\n'
-                + '常用语与自造词由键盘进程持有，导入时会先临时收起输入法引擎，完成后自动恢复。' })
+              BackupFooter({ text: this.footerText() })
 
               this.sectionTitle('导入方式')
               Column() {

@@ -7,6 +7,7 @@ import { EngineControl } from './EngineControl';
 import { RimeEngine } from './RimeEngine';
 import { Settings } from './Settings';
 import { Clipboard, ClipboardItem } from './Clipboard';
+import { SecurityState } from './SecurityState';
 
 const DOMAIN: number = 0x3200;
 const TAG: string = 'YYIRime';
@@ -134,8 +135,35 @@ export class UserDataBackup {
     return MODULE_ORDER.slice();
   }
 
-  static defaultModules(): string[] {
-    return DEFAULT_MODULES.slice();
+  // 未开启完整体验模式时常用语、自造词与剪贴板不可备份 / 导入；
+  // 设置与键盘布局随设置副本走、宿主始终可读写，不受门禁影响（D3）
+  static requiresFullExperience(id: string): boolean {
+    return id === MODULE_PHRASES || id === MODULE_USER_DICT || id === MODULE_CLIPBOARD;
+  }
+
+  static isFullExperience(context: common.Context): boolean {
+    return SecurityState.refresh(context);
+  }
+
+  static defaultModules(fullExperience: boolean = true): string[] {
+    const result: string[] = [];
+    for (const id of DEFAULT_MODULES) {
+      if (fullExperience || !UserDataBackup.requiresFullExperience(id)) {
+        result.push(id);
+      }
+    }
+    return result;
+  }
+
+  private static validateFullExperience(context: common.Context, selected: string[]): void {
+    if (SecurityState.refresh(context)) {
+      return;
+    }
+    for (const id of selected) {
+      if (UserDataBackup.requiresFullExperience(id)) {
+        throw new Error('需开启完整体验模式后才能导出或导入常用语、自造词与剪贴板历史');
+      }
+    }
   }
 
   static moduleLabel(id: string): string {
@@ -189,6 +217,7 @@ export class UserDataBackup {
     if (selected.length === 0) {
       throw new Error('请至少选择一个导出模块');
     }
+    UserDataBackup.validateFullExperience(context, selected);
     const dir: string = `${context.cacheDir}/yuyan_backup_export_${Date.now()}`;
     UserDataBackup.removePath(dir);
     UserDataBackup.ensureDir(dir);
@@ -297,6 +326,7 @@ export class UserDataBackup {
     if (selected.length === 0) {
       throw new Error('请至少选择一个导入模块');
     }
+    UserDataBackup.validateFullExperience(context, selected);
     const dir: string = `${context.cacheDir}/yuyan_backup_import_${Date.now()}`;
     UserDataBackup.removePath(dir);
     UserDataBackup.ensureDir(dir);

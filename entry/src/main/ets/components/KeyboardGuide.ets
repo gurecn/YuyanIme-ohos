@@ -35,10 +35,11 @@ export struct KeyboardGuide {
     this.evaluate();
   }
 
-  // 状态判定包含异步的安全模式查询，用序号丢弃过期的结果
+  // 状态判定包含异步读取，用序号丢弃过期的结果
   private evaluate(): void {
     const seq: number = ++this.evalSeq;
-    ImeGuide.mode().then((next: GuideMode) => {
+    const context = this.getUIContext().getHostContext() as common.Context;
+    ImeGuide.mode(context).then((next: GuideMode) => {
       if (seq === this.evalSeq) {
         this.applyMode(next);
       }
@@ -140,7 +141,7 @@ export struct KeyboardGuide {
   }
 
   private openSettings(): void {
-    const context = this.getUIContext().getHostContext() as common.UIAbilityContext;
+    const context = this.getUIContext().getHostContext() as common.Context;
     ImeGuide.openSettings(context);
   }
 

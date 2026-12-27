@@ -19,6 +19,7 @@ const MENU_DRAG_SLOP: number = 8;
 @Component
 export struct SettingsPanel {
   @Prop incognito: boolean = false;
+  @Prop fullExperience: boolean = true;
   @Prop oneHanded: boolean = false;
   @Prop order: string[] = [];
   @Prop barItems: string[] = [];
@@ -26,7 +27,7 @@ export struct SettingsPanel {
   @Prop panelWidth: number = 0;
   onDispatch: (command: string) => void = () => {
   };
-  onBlocked: () => void = () => {
+  onBlocked: (id: string) => void = () => {
   };
   onToggleBar: (id: string) => void = () => {
   };
@@ -254,7 +255,7 @@ export struct SettingsPanel {
 
   private isEntryEnabled(id: string): boolean {
     if (id === MenuConfig.CLIPBOARD || id === MenuConfig.PHRASES) {
-      return !this.incognito;
+      return !this.incognito && this.fullExperience;
     }
     return true;
   }
@@ -308,7 +309,7 @@ export struct SettingsPanel {
         return;
       }
       if (!this.isEntryEnabled(id)) {
-        this.onBlocked();
+        this.onBlocked(id);
         return;
       }
       this.onDispatch(MenuConfig.commandOf(id));

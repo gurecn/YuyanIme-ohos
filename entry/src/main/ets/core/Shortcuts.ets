@@ -3,6 +3,7 @@ import { fileIo as fs } from '@kit.CoreFileKit';
 import { hilog } from '@kit.PerformanceAnalysisKit';
 import yuyanrime from 'libyuyanrime.so';
 import { Settings } from './Settings';
+import { SecurityState } from './SecurityState';
 
 const DOMAIN: number = 0x3200;
 const TAG: string = 'YYIRime';
@@ -27,9 +28,10 @@ export class Shortcuts {
   static readonly MAX_LENGTH: number = 300;
   private static prepared: boolean = false;
 
-  // 常用语只在键盘进程里使用，调用时引擎已就绪，这里只做一次旧数据迁移
+  // 常用语只在键盘进程里使用，调用时引擎已就绪，这里只做一次旧数据迁移；
+  // 非完整体验模式不展示也不写入，迁移推迟到首次授权后执行
   static init(context: common.Context): void {
-    if (Shortcuts.prepared) {
+    if (Shortcuts.prepared || !SecurityState.isFull()) {
       return;
     }
     Shortcuts.prepared = true;
@@ -38,6 +40,9 @@ export class Shortcuts {
 
   // 引擎已按 置顶优先、更新时间倒序 输出
   static list(): ShortcutItem[] {
+    if (!SecurityState.isFull()) {
+      return [];
+    }
     try {
       return Shortcuts.parse(yuyanrime.getYuyanPhrases());
     } catch (error) {
@@ -47,6 +52,9 @@ export class Shortcuts {
   }
 
   static add(content: string, codes: string): boolean {
+    if (!SecurityState.isFull()) {
+      return false;
+    }
     const entry: ShortcutItem | undefined = Shortcuts.make(content, codes);
     if (entry === undefined) {
       return false;
@@ -59,6 +67,9 @@ export class Shortcuts {
 
   // 引擎按内容寻址条目，改内容等于删旧加新；先加成功再删旧，避免失败时丢数据
   static update(origin: string, content: string, codes: string): boolean {
+    if (!SecurityState.isFull()) {
+      return false;
+    }
     const entry: ShortcutItem | undefined = Shortcuts.make(content, codes);
     if (entry === undefined) {
       return false;
@@ -76,6 +87,9 @@ export class Shortcuts {
   }
 
   static remove(content: string): boolean {
+    if (!SecurityState.isFull()) {
+      return false;
+    }
     return Shortcuts.nativeRemove(content);
   }
 

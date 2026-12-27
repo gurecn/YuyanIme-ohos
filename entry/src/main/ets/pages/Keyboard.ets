@@ -7,6 +7,7 @@ import { PrivacyManager } from '../core/PrivacyMode';
 import { ShortcutItem, Shortcuts } from '../core/Shortcuts';
 import { ClipboardItem } from '../core/Clipboard';
 import { Recents } from '../core/Recents';
+import { ImeGuide } from '../core/ImeGuide';
 import { BaseKeyboard } from '../keyboard/BaseKeyboard';
 import { ClipboardController } from '../keyboard/ClipboardController';
 import { DeleteKeyController, DeleteKeyHost } from '../keyboard/DeleteKeyController';
@@ -137,6 +138,8 @@ struct Keyboard {
   private panelTop: number = 0;
   @StorageProp('rimeReady') @Watch('onEngineReady') rimeReady: boolean = false;
   @StorageProp('yuyanLayout') @Watch('onLayoutChanged') activeLayout: number = -1;
+  // 完整体验模式：由扩展进程按 getSecurityMode() 写入，非完整时常用语 / 剪贴板入口置灰并拒绝读写
+  @StorageProp('fullExperience') @Watch('onFullExperienceChanged') fullExperience: boolean = false;
   private keyboard: BaseKeyboard = new QwertyKeyboard();
   // 当前 keyboard 实例对应的布局，切换时按它决定要不要重建实例
   private keyboardKind: LayoutMode = LayoutMode.QWERTY;
@@ -535,6 +538,14 @@ struct Keyboard {
     return ids;
   }
 
+  // 工具栏受限项：基础模式下常用语与剪贴板入口灰显，点击由 dispatch 弹说明
+  private blockedMenuIds(): string[] {
+    if (this.fullExperience) {
+      return [];
+    }
+    return [MenuConfig.PHRASES, MenuConfig.CLIPBOARD];
+  }
+
   private isMenuBarHighlighted(id: string): boolean {
     if (id === MenuConfig.EMOJICON) {
       return this.panelMode === PanelMode.EMOJI;
@@ -659,6 +670,10 @@ struct Keyboard {
       this.closeGridPanels();
       this.panelMode = PanelMode.LAYOUTS;
     } else if (command === KeyboardCommand.SHORTCUTS) {
+      if (!this.fullExperience) {
+        this.showFullExperienceDialog();
+        return;
+      }
       if (this.incognito) {
         this.showTip('无痕模式下已禁用常用语');
         return;
@@ -671,6 +686,10 @@ struct Keyboard {
       this.loadShortcuts();
       this.panelMode = PanelMode.SHORTCUTS;
     } else if (command === KeyboardCommand.CLIPBOARD) {
+      if (!this.fullExperience) {
+        this.showFullExperienceDialog();
+        return;
+      }
       if (!Settings.isPrivacyAgreed()) {
         this.showTip('请先在应用内阅读并同意隐私政策');
         return;
@@ -715,6 +734,52 @@ struct Keyboard {
     if (this.panelMode === PanelMode.SHORTCUTS && !this.shortcutEditing) {
       this.loadShortcuts();
     }
+  }
+
+  // 完整体验模式变化：退出受限面板与常用语编辑，清空镜像数据；开启后按需重载
+  private onFullExperienceChanged(): void {
+    if (this.fullExperience) {
+      this.loadSettings();
+      if (this.panelMode === PanelMode.SHORTCUTS && !this.shortcutEditing) {
+        this.loadShortcuts();
+      }
+      return;
+    }
+    this.exitShortcutEditor();
+    this.shortcutList = [];
+    this.clipboardList = [];
+    if (this.panelMode === PanelMode.SHORTCUTS || this.panelMode === PanelMode.CLIPBOARD) {
+      this.closeGridPanels();
+    }
+    this.loadSettings();
+  }
+
+  private showFullExperienceDialog(): void {
+    this.getUIContext().showAlertDialog({
+      title: '需开启完整体验模式',
+      message: '语燕输入法当前为「基础模式」，系统限制下无法保存常用语、自造词与剪贴板历史。请在系统设置中开启「完整体验模式」后再使用。',
+      autoCancel: true,
+      alignment: DialogAlignment.Center,
+      primaryButton: {
+        value: '取消',
+        action: () => {
+        }
+      },
+      secondaryButton: {
+        value: '去设置',
+        action: () => {
+          ImeGuide.openSettings(this.getUIContext().getHostContext() as common.Context);
+        }
+      }
+    });
+  }
+
+  private onMenuBlocked(id: string): void {
+    if (!this.fullExperience) {
+      this.showFullExperienceDialog();
+      return;
+    }
+    this.showTip('无痕模式下已禁用该功能');
   }
 
   // 系统切换输入法条目（语燕全键/语燕九键）时，输入法扩展通过 AppStorage 通知面板
@@ -809,6 +874,10 @@ struct Keyboard {
 
   // 常用语编辑：上屏改投到当前字段，目标应用不收到任何文字
   private enterShortcutEditor(item?: ShortcutItem): void {
+    if (!this.fullExperience) {
+      this.showFullExperienceDialog();
+      return;
+    }
     this.resetTouches();
     this.keyboard.resetComposition();
     this.englishBeforeEditor = this.englishMode;
@@ -909,6 +978,10 @@ struct Keyboard {
   }
 
   private saveShortcut(): void {
+    if (!this.fullExperience) {
+      this.showFullExperienceDialog();
+      return;
+    }
     const result: EditorSaveResult = this.editor.save();
     if (result === EditorSaveResult.EMPTY) {
       this.showTip('请填写内容和编码');
@@ -926,6 +999,10 @@ struct Keyboard {
   }
 
   private deleteShortcut(item: ShortcutItem): void {
+    if (!this.fullExperience) {
+      this.showFullExperienceDialog();
+      return;
+    }
     if (Shortcuts.remove(item.content)) {
       this.loadShortcuts();
       this.showTip('已删除');
@@ -1168,7 +1245,7 @@ struct Keyboard {
           if (this.showsPanelToolbar()) {
             PanelToolbar({
               title: this.panelTitle(),
-              showAdd: !this.adjustMode && this.panelMode === PanelMode.SHORTCUTS,
+              showAdd: !this.adjustMode && this.panelMode === PanelMode.SHORTCUTS && this.fullExperience,
               onBack: () => {
                 if (this.adjustMode) this.exitKeyboardAdjust();
                 else this.closeGridPanels();
@@ -1179,6 +1256,7 @@ struct Keyboard {
             MenuBar({
               editMode: this.menuEditMode, items: this.menuBarItems,
               highlighted: this.highlightedMenuIds(),
+              blocked: this.blockedMenuIds(),
               settingsActive: this.panelMode === PanelMode.SETTINGS,
               contentWidth: this.contentWidth,
               resetToken: this.menuBarResetToken,
@@ -1301,11 +1379,11 @@ struct Keyboard {
             })
           } else {
             SettingsPanel({
-              incognito: this.incognito, oneHanded: this.oneHanded,
+              incognito: this.incognito, fullExperience: this.fullExperience, oneHanded: this.oneHanded,
               order: this.menuOrder, barItems: this.menuBarItems,
               editMode: this.menuEditMode, panelWidth: this.contentWidth,
               onDispatch: (command: string) => this.dispatchWithFeedback(command),
-              onBlocked: () => this.showTip('无痕模式下已禁用该功能'),
+              onBlocked: (id: string) => this.onMenuBlocked(id),
               onToggleBar: (id: string) => this.toggleMenuItemBar(id),
               onMoveOrder: (from: number, to: number) => this.moveMenuOrder(from, to)
             })

@@ -1,8 +1,10 @@
+import { common } from '@kit.AbilityKit';
 import { BusinessError } from '@kit.BasicServicesKit';
 import { UIContext } from '@kit.ArkUI';
 import {
   ACCENT_COLOR, CARD_BG, DETAIL_COLOR, DIVIDER_COLOR, MUTED_COLOR, TITLE_COLOR
 } from '../core/AppTheme';
+import { ImeGuide } from '../core/ImeGuide';
 
 // 导出 / 导入两个页面的通用行、遮罩与提示
 // 用组件而不是全局 @Builder：@Prop 才会随父页面状态刷新（勾选态、加载文案、页脚）。
@@ -12,6 +14,7 @@ export struct BackupCheckRow {
   title: string = '';
   detail: string = '';
   @Prop selected: boolean = false;
+  @Prop disabled: boolean = false;
   onTap: () => void = () => {};
 
   build() {
@@ -31,7 +34,7 @@ export struct BackupCheckRow {
       .alignItems(HorizontalAlign.Start)
       .layoutWeight(1)
 
-      Text(this.selected ? '✓' : '')
+      Text(this.disabled ? '' : (this.selected ? '✓' : ''))
         .fontSize(18)
         .fontColor(ACCENT_COLOR)
         .width(24)
@@ -40,6 +43,7 @@ export struct BackupCheckRow {
     .width('100%')
     .constraintSize({ minHeight: 60 })
     .padding({ left: 16, right: 12, top: 10, bottom: 10 })
+    .opacity(this.disabled ? 0.4 : 1)
     .onClick(() => {
       this.onTap();
     })
@@ -141,4 +145,26 @@ function showToast(ui: UIContext, message: string): void {
   } catch (error) {}
 }
 
-export { selectedModules, toggledSelection, errorText, showAlert, showToast };
+// 备份页的受限模块提示：说明原因并提供一键跳转开启完整体验模式
+function showFullExperienceRequired(ui: UIContext, context: common.Context): void {
+  ui.showAlertDialog({
+    title: '需开启完整体验模式',
+    message: '当前为「基础模式」，常用语、自造词与剪贴板历史不会被记录，也无法备份或导入。请在系统设置中开启语燕输入法的「完整体验模式」。',
+    autoCancel: true,
+    alignment: DialogAlignment.Center,
+    primaryButton: {
+      value: '取消',
+      action: () => {}
+    },
+    secondaryButton: {
+      value: '去设置',
+      action: () => {
+        ImeGuide.openSettings(context);
+      }
+    }
+  });
+}
+
+export {
+  selectedModules, toggledSelection, errorText, showAlert, showToast, showFullExperienceRequired
+};

@@ -4,7 +4,7 @@ import { hilog } from '@kit.PerformanceAnalysisKit';
 import { PageHeader } from '../components/PageHeader';
 import {
   BackupCheckRow, BackupDivider, BackupFooter, BackupLoading, errorText, selectedModules, showAlert,
-  showToast, toggledSelection
+  showFullExperienceRequired, showToast, toggledSelection
 } from '../components/BackupPage';
 import { Settings } from '../core/Settings';
 import { UserDataBackup, BackupExportResult } from '../core/UserDataBackup';
@@ -20,32 +20,65 @@ struct ExportUserData {
   @State selected: boolean[] = [];
   @State busy: boolean = false;
   @State busyText: string = '正在打包…';
+  @State fullExperience: boolean = false;
 
   private readonly moduleIds: string[] = UserDataBackup.allModules();
   private tempZip: string = '';
 
   aboutToAppear(): void {
     Settings.init(this.getUIContext().getHostContext() as common.Context);
-    const defaults: string[] = UserDataBackup.defaultModules();
-    const selected: boolean[] = [];
-    for (const id of this.moduleIds) {
-      selected.push(defaults.indexOf(id) >= 0);
-    }
-    this.selected = selected;
+    this.syncFullExperience(true);
+  }
+
+  onPageShow(): void {
+    this.syncFullExperience(false);
   }
 
   aboutToDisappear(): void {
     this.cleanupTemp();
   }
 
+  private syncFullExperience(resetDefaults: boolean): void {
+    const full: boolean = UserDataBackup.isFullExperience(this.context());
+    this.fullExperience = full;
+    const next: boolean[] = [];
+    if (resetDefaults) {
+      const defaults: string[] = UserDataBackup.defaultModules(full);
+      for (const id of this.moduleIds) {
+        next.push(defaults.indexOf(id) >= 0);
+      }
+    } else {
+      for (let i = 0; i < this.moduleIds.length; i++) {
+        const allowed: boolean = full || !UserDataBackup.requiresFullExperience(this.moduleIds[i]);
+        next.push(i < this.selected.length && this.selected[i] && allowed);
+      }
+    }
+    this.selected = next;
+  }
+
   private context(): common.UIAbilityContext {
     return this.getUIContext().getHostContext() as common.UIAbilityContext;
   }
 
+  private isAllowed(id: string): boolean {
+    return this.fullExperience || !UserDataBackup.requiresFullExperience(id);
+  }
+
+  private rowDetail(id: string): string {
+    const detail: string = UserDataBackup.moduleDetail(id);
+    return this.isAllowed(id) ? detail : `${detail} · 需开启完整体验模式`;
+  }
+
   private toggle(index: number): void {
-    if (!this.busy) {
-      this.selected = toggledSelection(this.selected, index);
+    if (this.busy) {
+      return;
     }
+    const id: string = this.moduleIds[index];
+    if (!this.isAllowed(id)) {
+      showFullExperienceRequired(this.getUIContext(), this.context());
+      return;
+    }
+    this.selected = toggledSelection(this.selected, index);
   }
 
   private async onExport(): Promise<void> {
@@ -91,6 +124,16 @@ struct ExportUserData {
     }
   }
 
+  private footerText(): string {
+    const base: string = '系统词库、opencc 与应用资源不会打包进备份。\n'
+      + '常用语与自造词由键盘进程持有，导出时会先临时收起输入法引擎，完成后自动恢复。';
+    if (this.fullExperience) {
+      return base;
+    }
+    return '当前为「基础模式」，常用语、自造词与剪贴板历史暂不可用，点击灰显项可前往系统设置开启「完整体验模式」。\n'
+      + base;
+  }
+
   build() {
     Stack() {
       Column() {
@@ -110,8 +153,9 @@ struct ExportUserData {
               ForEach(this.moduleIds, (id: string, index: number) => {
                 BackupCheckRow({
                   title: UserDataBackup.moduleLabel(id),
-                  detail: UserDataBackup.moduleDetail(id),
+                  detail: this.rowDetail(id),
                   selected: this.selected[index],
+                  disabled: !this.isAllowed(id),
                   onTap: () => {
                     this.toggle(index);
                   }
@@ -126,8 +170,7 @@ struct ExportUserData {
             .margin({ top: 10 })
 
             BackupFooter({
-              text: '系统词库、opencc 与应用资源不会打包进备份。\n'
-                + '常用语与自造词由键盘进程持有，导出时会先临时收起输入法引擎，完成后自动恢复。',
+              text: this.footerText(),
               bottom: 24
             })
           }

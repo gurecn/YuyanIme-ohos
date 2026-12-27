@@ -26,6 +26,8 @@ export struct MenuBar {
   @Prop editMode: boolean = false;
   @Prop @Watch('onItemsChanged') items: string[] = [];
   @Prop highlighted: string[] = [];
+  // 基础模式下受限功能（常用语 / 剪贴板）的工具栏项灰显，点击仍派发命令由页面弹说明
+  @Prop blocked: string[] = [];
   // 语燕图标是否处于选中态（当前停在设置菜单页）
   @Prop settingsActive: boolean = false;
   @Prop contentWidth: number = 0;
@@ -393,6 +395,7 @@ export struct MenuBar {
           .width(MENU_BAR_GLYPH_SIZE)
           .height(MENU_BAR_GLYPH_SIZE)
           .fillColor(this.highlighted.indexOf(id) >= 0 ? ACCENT_COLOR : ICON_DIM)
+          .opacity(this.blocked.indexOf(id) >= 0 ? 0.4 : 1)
         if (this.editMode) {
           Image($r('app.media.ic_menu_minus'))
             .width(MENU_BAR_BADGE_SIZE)

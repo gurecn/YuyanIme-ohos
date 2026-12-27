@@ -3,6 +3,7 @@ import { fileIo as fs } from '@kit.CoreFileKit';
 import { hilog } from '@kit.PerformanceAnalysisKit';
 import { RimeEngine } from './RimeEngine';
 import { Clipboard } from './Clipboard';
+import { SecurityState } from './SecurityState';
 
 const DOMAIN: number = 0x3200;
 const TAG: string = 'YYIRime';
@@ -112,11 +113,13 @@ export class PrivacyManager {
     if (!RimeEngine.isPrepared()) {
       return;
     }
-    RimeEngine.setPrivacyMode(PrivacyManager.mode() !== PrivacyMode.Normal);
+    // 非完整体验模式同样停止用户词学习，避免基础模式下偷偷积累自造词与词频
+    const stopLearning: boolean = PrivacyManager.mode() !== PrivacyMode.Normal || !SecurityState.isFull();
+    RimeEngine.setPrivacyMode(stopLearning);
     if (PrivacyManager.hasPendingCleanup()) {
       if (PrivacyManager.mode() === PrivacyMode.Incognito) {
         RimeEngine.clearPhrases();
-        // 剪贴板历史由键盘进程收集、存在扩展沙箱里，应用侧清不到，只能在这里清
+        // 剪贴板历史与宿主共用共享目录，这里按清理令牌再清一次兜底
         Clipboard.init(context);
         Clipboard.clear();
       }

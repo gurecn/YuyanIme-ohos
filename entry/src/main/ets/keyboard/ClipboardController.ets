@@ -4,6 +4,7 @@ import { hilog } from '@kit.PerformanceAnalysisKit';
 import { ClipboardItem, Clipboard } from '../core/Clipboard';
 import { Settings } from '../core/Settings';
 import { PrivacyManager } from '../core/PrivacyMode';
+import { SecurityState } from '../core/SecurityState';
 
 const DOMAIN: number = 0x3200;
 const TAG: string = 'YYIRime';
@@ -28,11 +29,11 @@ export class ClipboardController {
     this.onTip = onTip;
   }
 
-  // 进入面板：复查权限并重读历史；未同意隐私政策时连本地历史也不展示
+  // 进入面板：复查权限并重读历史；未同意隐私政策或非完整体验时连本地历史也不展示
   load(): void {
     const context: common.Context = this.contextProvider();
     Settings.init(context);
-    if (!Settings.isPrivacyAgreed()) {
+    if (!Settings.isPrivacyAgreed() || !SecurityState.isFull()) {
       this.stopWatch();
       this.setGranted(false);
       this.onItems([]);
@@ -47,7 +48,8 @@ export class ClipboardController {
   // 剪贴板是 user_grant 的受限权限，用户在设置里开启「自动收录」时才在宿主侧申请，键盘进程共享同一授权；
   // 每次重新加载设置都复查开关与授权，跟随系统设置或开关变化
   refreshPermission(): void {
-    if (!Settings.isPrivacyAgreed() || PrivacyManager.isIncognito() || !Settings.getClipboardCollect()) {
+    if (!Settings.isPrivacyAgreed() || !SecurityState.isFull() || PrivacyManager.isIncognito()
+      || !Settings.getClipboardCollect()) {
       this.stopWatch();
       this.setGranted(false);
       return;
@@ -99,6 +101,10 @@ export class ClipboardController {
     Settings.init(this.contextProvider());
     if (!Settings.isPrivacyAgreed()) {
       this.onTip('请先在应用内阅读并同意隐私政策');
+      return;
+    }
+    if (!SecurityState.isFull()) {
+      this.onTip('需开启完整体验模式后使用剪贴板');
       return;
     }
     if (PrivacyManager.isIncognito()) {
@@ -167,7 +173,8 @@ export class ClipboardController {
   }
 
   private canCollect(): boolean {
-    return Settings.isPrivacyAgreed() && this.granted && !PrivacyManager.isIncognito();
+    return Settings.isPrivacyAgreed() && this.granted && !PrivacyManager.isIncognito()
+      && SecurityState.isFull();
   }
 
   private setGranted(granted: boolean): void {

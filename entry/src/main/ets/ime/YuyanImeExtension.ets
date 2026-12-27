@@ -6,6 +6,7 @@ import { RimeEngine } from '../core/RimeEngine';
 import { Settings } from '../core/Settings';
 import { EngineControl } from '../core/EngineControl';
 import { PrivacyManager } from '../core/PrivacyMode';
+import { SecurityState } from '../core/SecurityState';
 import { KeyboardGeometry } from '../keyboard/KeyboardGeometry';
 
 const DOMAIN: number = 0x3200;
@@ -27,20 +28,20 @@ export default class YuyanImeExtension extends InputMethodExtensionAbility {
     // 宿主应用导入导出常用语与用户词库时要靠这里的轮询把引擎收起来再放开
     EngineControl.start(this.context);
     hilog.info(DOMAIN, TAG, 'ime extension onCreate');
-    try {
-      const mode: inputMethodEngine.SecurityMode = this.ability.getSecurityMode();
-      hilog.info(DOMAIN, TAG, 'security mode=%{public}d basic=%{public}s',
-        mode, `${mode === inputMethodEngine.SecurityMode.BASIC}`);
-    } catch (error) {
-      hilog.error(DOMAIN, TAG, 'get security mode failed: %{public}s', `${error}`);
-    }
+    this.refreshSecurityMode();
 
     this.inputStartHandler = (controller: inputMethodEngine.KeyboardController,
       client: inputMethodEngine.InputClient) => {
       hilog.info(DOMAIN, TAG, 'inputStart, show panel');
       this.inputActive = true;
-      // 键盘进程常驻：应用侧改档后，新档位要在这里才能生效；待清理令牌会触发一次引擎重建
-      PrivacyManager.enforce(this.context).catch((error: Error) => {
+      // 每次输入会话复查安全模式，用户在系统设置里切换完整体验后能立即生效
+      this.refreshSecurityMode();
+      // 键盘进程常驻：应用侧改档后，新档位要在这里才能生效；待清理令牌会触发一次引擎重建。
+      // 宿主导入导出期间有暂停请求时不启动引擎，避免等下一次轮询的窗口里把锁又抢回去
+      const action: Promise<void> = EngineControl.hasActiveRequest(this.context)
+        ? PrivacyManager.pauseEngine()
+        : PrivacyManager.enforce(this.context);
+      action.catch((error: Error) => {
         hilog.error(DOMAIN, TAG, 'enforce privacy failed: %{public}s', error.message);
       });
       // 面板页可能晚于 inputStart 创建而错过事件，把客户端与控制器放进 AppStorage 供面板兜底读取
@@ -71,9 +72,13 @@ export default class YuyanImeExtension extends InputMethodExtensionAbility {
     // 首次词库拷贝与 native 启动都在后台线程执行，不阻塞扩展启动和键盘弹出
     setTimeout(() => {
       try {
-        // 有待清理令牌时先删用户词库再启动，避免旧词频被加载回来
+        // 有待清理令牌时先删用户词库再启动，避免旧词频被加载回来；
+        // 宿主导入导出期间有暂停请求时同样不启动引擎
         hilog.info(DOMAIN, TAG, 'prepare engine start root=%{public}s', RimeEngine.appDir(this.context));
-        PrivacyManager.startEngine(this.context).then(() => {
+        const action: Promise<void> = EngineControl.hasActiveRequest(this.context)
+          ? PrivacyManager.pauseEngine()
+          : PrivacyManager.startEngine(this.context);
+        action.then(() => {
           hilog.info(DOMAIN, TAG, 'engine ready=%{public}s', `${RimeEngine.isPrepared()}`);
         }).catch((error: Error) => {
           hilog.error(DOMAIN, TAG, 'engine prepare failed: %{public}s', error.message);
@@ -82,6 +87,18 @@ export default class YuyanImeExtension extends InputMethodExtensionAbility {
         hilog.error(DOMAIN, TAG, 'engine prepare failed: %{public}s', `${error}`);
       }
     }, 0);
+  }
+
+  private refreshSecurityMode(): void {
+    try {
+      const mode: inputMethodEngine.SecurityMode = this.ability.getSecurityMode();
+      const full: boolean = mode === inputMethodEngine.SecurityMode.FULL;
+      SecurityState.record(this.context, full);
+      hilog.info(DOMAIN, TAG, 'security mode=%{public}d basic=%{public}s',
+        mode, `${!full}`);
+    } catch (error) {
+      hilog.error(DOMAIN, TAG, 'get security mode failed: %{public}s', `${error}`);
+    }
   }
 
   private ensurePanel(): void {
@@ -102,6 +119,8 @@ export default class YuyanImeExtension extends InputMethodExtensionAbility {
     }).then(() => {
       this.panelReady = true;
       this.panelCreating = false;
+      // 能力探测：面板真的建起来了就清掉失败标记，宿主不再展示完整体验引导
+      SecurityState.clearPanelFailed(this.context);
       hilog.info(DOMAIN, TAG, 'panel ready');
       this.resizePanel();
       if (this.inputActive) {
@@ -112,6 +131,7 @@ export default class YuyanImeExtension extends InputMethodExtensionAbility {
       this.panelCreating = false;
       hilog.error(DOMAIN, TAG, 'create panel failed: code=%{public}d msg=%{public}s',
         be.code, error.message);
+      SecurityState.markPanelFailed(this.context, `createPanel: ${be.code} ${error.message}`);
     });
   }
 
@@ -158,8 +178,11 @@ export default class YuyanImeExtension extends InputMethodExtensionAbility {
       hilog.info(DOMAIN, TAG, 'panel not ready, skip show');
       return;
     }
-    panel.show().catch((error: Error) => {
+    panel.show().then(() => {
+      SecurityState.clearPanelFailed(this.context);
+    }).catch((error: Error) => {
       hilog.error(DOMAIN, TAG, 'show panel failed: %{public}s', error.message);
+      SecurityState.markPanelFailed(this.context, `showPanel: ${error.message}`);
     });
   }
 
