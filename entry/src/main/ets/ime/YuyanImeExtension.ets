@@ -22,6 +22,7 @@ export default class YuyanImeExtension extends InputMethodExtensionAbility {
     client: inputMethodEngine.InputClient) => void = () => {};
   private inputStopHandler: () => void = () => {};
   private subtypeHandler: (subtype: InputMethodSubtype) => void = () => {};
+  private securityModeHandler: (mode: inputMethodEngine.SecurityMode) => void = () => {};
 
   onCreate(want: Want): void {
     Settings.init(this.context);
@@ -63,9 +64,14 @@ export default class YuyanImeExtension extends InputMethodExtensionAbility {
     this.subtypeHandler = (subtype: InputMethodSubtype) => {
       this.applySubtype(subtype);
     };
+    // 用户在系统设置里切换完整体验模式时实时同步，不必等下一次输入会话
+    this.securityModeHandler = (mode: inputMethodEngine.SecurityMode) => {
+      this.recordSecurityMode(mode);
+    };
     this.ability.on('inputStart', this.inputStartHandler);
     this.ability.on('inputStop', this.inputStopHandler);
     this.ability.on('setSubtype', this.subtypeHandler);
+    this.ability.on('securityModeChange', this.securityModeHandler);
     this.logSubtypes();
 
     // 引擎初始化会加载词典与会话，放到面板创建之后调度；
@@ -91,14 +97,17 @@ export default class YuyanImeExtension extends InputMethodExtensionAbility {
 
   private refreshSecurityMode(): void {
     try {
-      const mode: inputMethodEngine.SecurityMode = this.ability.getSecurityMode();
-      const full: boolean = mode === inputMethodEngine.SecurityMode.FULL;
-      SecurityState.record(this.context, full);
-      hilog.info(DOMAIN, TAG, 'security mode=%{public}d basic=%{public}s',
-        mode, `${!full}`);
+      this.recordSecurityMode(this.ability.getSecurityMode());
     } catch (error) {
       hilog.error(DOMAIN, TAG, 'get security mode failed: %{public}s', `${error}`);
     }
+  }
+
+  private recordSecurityMode(mode: inputMethodEngine.SecurityMode): void {
+    const full: boolean = mode === inputMethodEngine.SecurityMode.FULL;
+    SecurityState.record(this.context, full);
+    hilog.info(DOMAIN, TAG, 'security mode=%{public}d basic=%{public}s',
+      mode, `${!full}`);
   }
 
   private ensurePanel(): void {
@@ -200,6 +209,7 @@ export default class YuyanImeExtension extends InputMethodExtensionAbility {
     this.ability.off('inputStart', this.inputStartHandler);
     this.ability.off('inputStop', this.inputStopHandler);
     this.ability.off('setSubtype', this.subtypeHandler);
+    this.ability.off('securityModeChange', this.securityModeHandler);
     const panel = this.panel;
     if (panel !== undefined) {
       this.ability.destroyPanel(panel);

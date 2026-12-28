@@ -1,5 +1,6 @@
 import { common } from '@kit.AbilityKit';
 import { fileIo as fs } from '@kit.CoreFileKit';
+import { inputMethod } from '@kit.IMEKit';
 import { hilog } from '@kit.PerformanceAnalysisKit';
 import { RimeEngine } from './RimeEngine';
 
@@ -8,6 +9,7 @@ const TAG: string = 'YYIRime';
 const STATE_FILE: string = 'yuyan_security.json';
 const PANEL_FAILED_FILE: string = 'yuyan_panel_failed.txt';
 const APP_STORAGE_KEY: string = 'fullExperience';
+const IME_BUNDLE_NAME: string = 'com.yuyan.pinyin.hm';
 
 interface SecurityRecord {
   full?: boolean;
@@ -39,13 +41,68 @@ export class SecurityState {
     }
   }
 
-  // 宿主进程读取扩展写入的状态并同步到内存；返回当前是否完整体验
+  // 宿主进程读取安全模式并同步到内存；返回当前是否完整体验。
+  // API 20+ 直接读系统已启用输入法的 enabledState，低版本字段缺失时退回扩展写入的状态文件
   static refresh(context: common.Context): boolean {
-    const full: boolean = SecurityState.readState(context);
+    const direct: boolean | undefined = SecurityState.systemFull();
+    const full: boolean = direct !== undefined ? direct : SecurityState.readState(context);
     SecurityState.full = full;
     SecurityState.loaded = true;
     AppStorage.setOrCreate(APP_STORAGE_KEY, full);
     return full;
+  }
+
+  // enabledState 为可选字段（@since 20）；只有明确为 FULL / BASIC 才采信，其余一律返回 undefined 走文件
+  private static enabledStateFull(property: inputMethod.InputMethodProperty): boolean | undefined {
+    const state: inputMethod.EnabledState | undefined = property.enabledState;
+    if (state === undefined) {
+      return undefined;
+    }
+    if (state === inputMethod.EnabledState.FULL_EXPERIENCE_MODE) {
+      return true;
+    }
+    if (state === inputMethod.EnabledState.BASIC_MODE) {
+      return false;
+    }
+    return undefined;
+  }
+
+  private static isOurs(property: inputMethod.InputMethodProperty | undefined): boolean {
+    if (property === undefined) {
+      return false;
+    }
+    const id: string = property.id ?? '';
+    const name: string = property.name ?? '';
+    const prefix: string = `${IME_BUNDLE_NAME}/`;
+    return id === IME_BUNDLE_NAME
+      || id.startsWith(prefix)
+      || name === IME_BUNDLE_NAME
+      || name.startsWith(prefix);
+  }
+
+  private static systemFull(): boolean | undefined {
+    try {
+      const methods: Array<inputMethod.InputMethodProperty> =
+        inputMethod.getSetting().getInputMethodsSync(true);
+      if (methods !== undefined && methods.length > 0) {
+        for (const item of methods) {
+          if (!SecurityState.isOurs(item)) {
+            continue;
+          }
+          const full: boolean | undefined = SecurityState.enabledStateFull(item);
+          if (full !== undefined) {
+            return full;
+          }
+        }
+      }
+      const current: inputMethod.InputMethodProperty = inputMethod.getCurrentInputMethod();
+      if (SecurityState.isOurs(current)) {
+        return SecurityState.enabledStateFull(current);
+      }
+    } catch (error) {
+      hilog.error(DOMAIN, TAG, 'query enabled state failed: %{public}s', `${error}`);
+    }
+    return undefined;
   }
 
   static markPanelFailed(context: common.Context, reason: string): void {
