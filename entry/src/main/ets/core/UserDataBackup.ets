@@ -423,7 +423,8 @@ export class UserDataBackup {
     result['chinese_association_enable'] = { type: 'boolean', value: Settings.getChineseThink() };
     result['chinese_association_date_enable'] = { type: 'boolean', value: Settings.getAssociationDate() };
     result['space_think_enable'] = { type: 'boolean', value: Settings.getSpaceThink() };
-    result['auto_shift_enable'] = { type: 'boolean', value: Settings.getAutoShift() };
+    result['search_english_cell_enable'] = { type: 'boolean', value: Settings.getSpellMode() };
+    result['abc_space_auto_enable'] = { type: 'boolean', value: Settings.getAbcSpaceAuto() };
     result['emoji_input_enable'] = { type: 'boolean', value: Settings.getShowEmoji() };
     result['keyboard_mnemonic_show_enable'] = {
       type: 'boolean', value: Settings.getDoublePinyinMnemonic()
@@ -463,7 +464,8 @@ export class UserDataBackup {
         apply: (value: boolean) => Settings.setAssociationDate(value)
       },
       { key: 'space_think_enable', apply: (value: boolean) => Settings.setSpaceThink(value) },
-      { key: 'auto_shift_enable', apply: (value: boolean) => Settings.setAutoShift(value) },
+      { key: 'search_english_cell_enable', apply: (value: boolean) => Settings.setSpellMode(value) },
+      { key: 'abc_space_auto_enable', apply: (value: boolean) => Settings.setAbcSpaceAuto(value) },
       { key: 'emoji_input_enable', apply: (value: boolean) => Settings.setShowEmoji(value) },
       {
         key: 'keyboard_mnemonic_show_enable',

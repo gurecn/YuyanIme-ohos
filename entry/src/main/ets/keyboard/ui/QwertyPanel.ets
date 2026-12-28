@@ -1,7 +1,7 @@
 import { QWERTY_CHOICES, QWERTY_KEYS, QWERTY_ROW_BOTTOM, QWERTY_ROW_MIDDLE, QWERTY_ROW_TOP } from '../KeyMaps';
 import { KeyChoices, KeyboardCommand } from '../KeyboardTypes';
 import {
-  FUNCTION_BG, FUNCTION_PRESSED, KEY_BG, KEY_COLOR, KEY_PRESSED, LANG_DIM_COLOR, SUB_COLOR
+  ACCENT_COLOR, FUNCTION_BG, FUNCTION_PRESSED, KEY_BG, KEY_COLOR, KEY_PRESSED, LANG_DIM_COLOR, SUB_COLOR
 } from '../KeyboardTheme';
 
 // 全键盘：键面随 Shift/Caps 大小写，字母键的按下气泡与长按候选由页面处理。
@@ -11,9 +11,13 @@ export struct QwertyPanel {
   @Prop englishMode: boolean = false;
   @Prop shiftOn: boolean = false;
   @Prop shiftLock: boolean = false;
+  // 英文拼写模式：true 组词补全（带 A 图标 3/4/5），false 直输（图标 0/1/2）
+  @Prop spellMode: boolean = false;
+  @Prop longPressTimeout: number = 400;
   @Prop pressedKeys: string[] = [];
   @Prop mnemonics: string[] = [];
   @State shiftPressed: boolean = false;
+  @State shiftMenuVisible: boolean = false;
   private shiftFingers: Set<number> = new Set<number>();
   onKeyTouch: (keyId: string, label: string, choices: string[], initial: number,
     event: TouchEvent, command: string) => void = () => {
@@ -23,6 +27,8 @@ export struct QwertyPanel {
   onShiftTap: () => void = () => {
   };
   onShiftDoubleTap: () => void = () => {
+  };
+  onShiftLongPress: () => void = () => {
   };
   onDispatch: (command: string) => void = () => {
   };
@@ -226,30 +232,79 @@ export struct QwertyPanel {
     .onTouch((event: TouchEvent) => this.onDeleteTouch(event))
   }
 
-  // 英文 Shift：单击临时大写，双击锁定。图标：空心(关)/实心(开)/实心下划线(锁定)
+  // 英文 Shift：单击临时大写，双击锁定，长按弹出单项菜单切换拼写/直输模式。
   @Builder
   shiftKey(weight: number) {
     Stack({ alignContent: Alignment.Center }) {
-      Image(this.shiftLock
-        ? $r('app.media.shift_lock_2_icon')
-        : (this.shiftOn ? $r('app.media.shift_on_1_icon') : $r('app.media.shift_off_0_icon')))
-        .width(17)
-        .height(20)
+      Image(this.shiftIcon())
+        .width(40)
+        .height(40)
         .objectFit(ImageFit.Contain)
         .fillColor(KEY_COLOR)
     }
     .layoutWeight(weight)
     .height('100%')
     .borderRadius(6)
-    .backgroundColor(this.shiftPressed ? FUNCTION_PRESSED : FUNCTION_BG)
+    .backgroundColor(this.shiftPressed ? KEY_PRESSED : KEY_BG)
     .margin({ left: 2, right: 2 })
     .gesture(
       GestureGroup(GestureMode.Exclusive,
+        LongPressGesture({ repeat: false, duration: this.longPressTimeout })
+          .onAction(() => {
+            this.shiftMenuVisible = true;
+          })
+          .onActionEnd(() => {
+            this.shiftMenuVisible = false;
+            this.onShiftLongPress();
+          })
+          .onActionCancel(() => {
+            this.shiftMenuVisible = false;
+          }),
         TapGesture({ count: 2 }).onAction(() => this.onShiftDoubleTap()),
         TapGesture({ count: 1 }).onAction(() => this.onShiftTap())
       )
     )
+    .bindPopup(this.shiftMenuVisible, {
+      builder: this.shiftMenuBuilder,
+      placement: Placement.Top,
+      enableArrow: false,
+      autoCancel: false,
+      mask: false,
+      popupColor: Color.Transparent,
+      radius: 0,
+      onStateChange: (event) => {
+        if (!event.isVisible) {
+          this.shiftMenuVisible = false;
+        }
+      }
+    })
     .onTouch((event: TouchEvent) => this.onShiftTouch(event))
+  }
+
+  private shiftIcon(): Resource {
+    if (this.spellMode) {
+      if (this.shiftLock) {
+        return $r('app.media.shift_lock_5_icon');
+      }
+      return this.shiftOn ? $r('app.media.shift_on_4_icon') : $r('app.media.shift_off_3_icon');
+    }
+    if (this.shiftLock) {
+      return $r('app.media.shift_lock_2_icon');
+    }
+    return this.shiftOn ? $r('app.media.shift_on_1_icon') : $r('app.media.shift_off_0_icon');
+  }
+
+  // 长按菜单项：显示可切换到的另一种模式（与 Android 一致）
+  @Builder
+  shiftMenuBuilder() {
+    Text(this.spellMode ? '直输模式' : '拼写模式')
+      .fontSize(16)
+      .fontColor(KEY_COLOR)
+      .textAlign(TextAlign.Center)
+      .height(44)
+      .padding({ left: 14, right: 14 })
+      .backgroundColor(ACCENT_COLOR)
+      .borderRadius(6)
   }
 
   private onShiftTouch(event: TouchEvent): void {

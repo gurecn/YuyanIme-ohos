@@ -237,8 +237,12 @@ export abstract class BaseKeyboard {
 
   protected commit(): void {
     try {
-      const text: string = RimeEngine.getCommit();
+      let text: string = RimeEngine.getCommit();
       if (text.length > 0) {
+        // 英文单词自动追加空格：英文候选上屏后补一个空格
+        if (this.englishMode && Settings.getAbcSpaceAuto()) {
+          text = `${text} `;
+        }
         this.output(text);
         this.pendingAssociation = text;
       }

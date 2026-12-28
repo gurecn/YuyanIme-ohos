@@ -70,6 +70,9 @@ struct Keyboard {
   // 英文大小写：shiftOn 为临时大写态（打一个字母后自动复位），shiftLock 为双击锁定的大写
   @State shiftOn: boolean = false;
   @State shiftLock: boolean = false;
+  // 英文拼写模式（true 组词补全 / false 直输），长按 Shift 或设置页切换
+  @State spellMode: boolean = Settings.DEFAULT_SPELL_MODE;
+  @State longPressTimeout: number = Settings.DEFAULT_LONG_PRESS_TIMEOUT;
   @State isLastPage: boolean = true;
   @State pageNo: number = 0;
   @State layoutMode: LayoutMode = LayoutMode.QWERTY;
@@ -234,6 +237,8 @@ struct Keyboard {
     this.clipboard.refreshPermission();
     this.candidateFontSize = Settings.getCandidateFontSize();
     this.keyTouch.setKeyBubble(Settings.getKeyBubble());
+    this.spellMode = Settings.getSpellMode();
+    this.longPressTimeout = Settings.getLongPressTimeout();
     this.oneHanded = Settings.isOneHandedEnabled();
     this.lx17WithLeftPrefix = Settings.getLx17WithLeftPrefix();
     this.menuOrder = MenuConfig.getOrder();
@@ -583,8 +588,15 @@ struct Keyboard {
         this.insertEditorText(ch);
         return;
       }
+      // 拼写模式关闭时为直输模式：字母直接上屏，不进引擎组词
+      if (this.englishMode && !Settings.getSpellMode()) {
+        this.keyboard.insertRaw(ch);
+        this.trackEnglishText();
+        this.syncFromKeyboard();
+        return;
+      }
       this.keyboard.sendKey(ch.charCodeAt(0));
-      this.trackEnglishText(ch);
+      this.trackEnglishText();
       this.syncFromKeyboard();
       return;
     }
@@ -636,16 +648,16 @@ struct Keyboard {
       this.keyboard.sendReturn();
     } else if (command === KeyboardCommand.SPACE) {
       this.keyboard.sendSpace();
-      this.trackEnglishText(' ');
+      this.trackEnglishText();
     } else if (command === KeyboardCommand.APOSTROPHE) {
       this.keyboard.sendKey(KEY_CODE_APOSTROPHE);
-      this.trackEnglishText('\'');
+      this.trackEnglishText();
     } else if (command === KeyboardCommand.COMMA) {
       this.keyboard.sendKey(KEY_CODE_COMMA);
-      this.trackEnglishText(',');
+      this.trackEnglishText();
     } else if (command === KeyboardCommand.PERIOD) {
       this.keyboard.sendKey(KEY_CODE_PERIOD);
-      this.trackEnglishText('.');
+      this.trackEnglishText();
     } else if (command === KeyboardCommand.CANDIDATE_PANEL) {
       this.toggleCandidatePanel();
     } else if (command === KeyboardCommand.RESET) {
@@ -815,9 +827,9 @@ struct Keyboard {
     this.reloadKeyboard();
   }
 
-  // 英文大小写状态复位：清空句首缓冲，自动大写开启时进入句首（空文本）大写态
+  // 英文大小写状态复位
   private resetShiftState(): void {
-    this.shift.reset(this.englishMode);
+    this.shift.reset();
     this.syncShift();
   }
 
@@ -845,8 +857,23 @@ struct Keyboard {
     this.syncShift();
   }
 
-  private trackEnglishText(text: string): void {
-    this.shift.track(text, this.englishMode);
+  // 长按 Shift：先提交当前组词/候选，再翻转拼写/直输模式并落盘
+  private onShiftLongPress(): void {
+    this.collapseOneHandedControls();
+    this.playKeyFeedback();
+    if (this.keyboard.composition.length > 0 && this.keyboard.candidates.length > 0) {
+      this.keyboard.selectCandidate(0);
+    } else if (this.keyboard.composition.length > 0) {
+      this.keyboard.resetComposition();
+    }
+    Settings.setSpellMode(!Settings.getSpellMode());
+    this.spellMode = Settings.getSpellMode();
+    this.keyboard.resetComposition();
+    this.syncFromKeyboard();
+  }
+
+  private trackEnglishText(): void {
+    this.shift.track(this.englishMode);
     this.syncShift();
   }
 
@@ -1295,6 +1322,7 @@ struct Keyboard {
               QwertyPanel({
                 englishMode: this.englishMode,
                 shiftOn: this.shiftOn, shiftLock: this.shiftLock,
+                spellMode: this.spellMode, longPressTimeout: this.longPressTimeout,
                 pressedKeys: this.pressedKeys, mnemonics: this.mnemonics,
                 onKeyTouch: (keyId: string, label: string, choices: string[], initial: number,
                   event: TouchEvent, command: string) =>
@@ -1302,6 +1330,7 @@ struct Keyboard {
                 onDeleteTouch: (event: TouchEvent) => this.deletes.handleTouch(event),
                 onShiftTap: () => this.onShiftTap(),
                 onShiftDoubleTap: () => this.onShiftDoubleTap(),
+                onShiftLongPress: () => this.onShiftLongPress(),
                 onDispatch: (command: string) => this.dispatchWithFeedback(command)
               })
             } else if (this.layoutMode === LayoutMode.T9) {

@@ -6,10 +6,12 @@ import {
 import { ChineseInputPreview } from '../components/previews/ChineseInputPreview';
 import { DoublePinyinPreview } from '../components/previews/DoublePinyinPreview';
 import { EmojiInputPreview } from '../components/previews/EmojiInputPreview';
+import { EnglishInputPreview } from '../components/previews/EnglishInputPreview';
 import { Settings } from '../core/Settings';
 import { PAGE_BG } from '../core/AppTheme';
 
-// 输入设置：中文（繁体输出、中文联想、中文联想显示时间、空格选择联想）、双拼（方案、按键提示）、英文（自动首字母大写）、表情（Emoji）
+// 输入设置：中文（繁体输出、中文联想、中文联想显示时间、空格选择联想）、双拼（方案、按键提示）、
+// 英文（拼写模式、英文单词自动追加空格）、表情（Emoji）
 @Entry
 @Component
 struct InputSettings {
@@ -19,7 +21,8 @@ struct InputSettings {
   @State spaceThink: boolean = false;
   @State doubleSchema: string = Settings.DEFAULT_DOUBLE_SCHEMA;
   @State doubleMnemonic: boolean = false;
-  @State autoShift: boolean = false;
+  @State spellMode: boolean = true;
+  @State spaceAuto: boolean = false;
   @State showEmoji: boolean = true;
   @State activePreview: string = '';
   @State previewTick: number = 0;
@@ -32,7 +35,8 @@ struct InputSettings {
     this.spaceThink = Settings.getSpaceThink();
     this.doubleSchema = Settings.getDoublePinyinSchema();
     this.doubleMnemonic = Settings.getDoublePinyinMnemonic();
-    this.autoShift = Settings.getAutoShift();
+    this.spellMode = Settings.getSpellMode();
+    this.spaceAuto = Settings.getAbcSpaceAuto();
     this.showEmoji = Settings.getShowEmoji();
   }
 
@@ -100,9 +104,19 @@ struct InputSettings {
     this.activatePreview('dp');
   }
 
-  private onAutoShift(isOn: boolean): void {
-    this.autoShift = isOn;
-    Settings.setAutoShift(isOn);
+  private onSpellMode(isOn: boolean): void {
+    this.spellMode = isOn;
+    Settings.setSpellMode(isOn);
+    this.activatePreview('en');
+  }
+
+  private onSpaceAuto(isOn: boolean): void {
+    if (!this.spellMode) {
+      return;
+    }
+    this.spaceAuto = isOn;
+    Settings.setAbcSpaceAuto(isOn);
+    this.activatePreview('en');
   }
 
   private onShowEmoji(isOn: boolean): void {
@@ -188,11 +202,29 @@ struct InputSettings {
 
           SettingsSectionTitle({ title: '英文' })
           SettingsCard() {
+            SettingsPreviewBox() {
+              EnglishInputPreview({
+                active: this.activePreview === 'en',
+                trigger: this.previewTick,
+                completionEnabled: this.spellMode,
+                spaceAuto: this.spaceAuto,
+                onRequestPlay: () => this.activatePreview('en')
+              })
+            }
+            SettingsDivider()
             SettingsSwitchRow({
-              title: '自动首字母大写',
-              isOn: this.autoShift,
-              onToggle: (isOn: boolean) => this.onAutoShift(isOn),
-              onReset: () => this.onAutoShift(Settings.DEFAULT_AUTO_SHIFT)
+              title: '拼写模式（单词自动补全）',
+              isOn: this.spellMode,
+              onToggle: (isOn: boolean) => this.onSpellMode(isOn),
+              onReset: () => this.onSpellMode(Settings.DEFAULT_SPELL_MODE)
+            })
+            SettingsDivider()
+            SettingsSwitchRow({
+              title: '英文单词自动追加空格',
+              isOn: this.spaceAuto,
+              rowEnabled: this.spellMode,
+              onToggle: (isOn: boolean) => this.onSpaceAuto(isOn),
+              onReset: () => this.onSpaceAuto(Settings.DEFAULT_SPACE_AUTO)
             })
           }
 

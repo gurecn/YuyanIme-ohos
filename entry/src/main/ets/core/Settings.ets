@@ -8,7 +8,8 @@ const KEY_TRADITIONAL: string = 'chinese_jian_fan_enable';
 const KEY_CHINESE_THINK: string = 'chinese_association_enable';
 const KEY_ASSOCIATION_DATE: string = 'chinese_association_date_enable';
 const KEY_SPACE_THINK: string = 'space_think_enable';
-const KEY_AUTO_SHIFT: string = 'auto_shift_enable';
+const KEY_SEARCH_ENGLISH_CELL: string = 'search_english_cell_enable';
+const KEY_ABC_SPACE_AUTO: string = 'abc_space_auto_enable';
 const KEY_SHOW_EMOJI: string = 'emoji_input_enable';
 const KEY_KEY_PRESS_SOUND_ENABLE: string = 'key_press_sound_enable';
 const KEY_KEY_PRESS_SOUND_LEVEL: string = 'key_press_sound_level';
@@ -55,7 +56,8 @@ export class Settings {
   static readonly DEFAULT_CHINESE_THINK: boolean = true;
   static readonly DEFAULT_ASSOCIATION_DATE: boolean = true;
   static readonly DEFAULT_SPACE_THINK: boolean = false;
-  static readonly DEFAULT_AUTO_SHIFT: boolean = false;
+  static readonly DEFAULT_SPELL_MODE: boolean = true;
+  static readonly DEFAULT_SPACE_AUTO: boolean = false;
   static readonly DEFAULT_SHOW_EMOJI: boolean = true;
   static readonly DEFAULT_KEY_BUBBLE: boolean = false;
   static readonly DEFAULT_LX17_LEFT_PREFIX: boolean = true;
@@ -395,7 +397,7 @@ export class Settings {
     Settings.setValue(KEY_TRADITIONAL, traditional ? '1' : '0');
   }
 
-  // 输入设置：默认值（联想、Emoji 默认开启，空格联想、首字母大写默认关闭）
+  // 输入设置：默认值（联想、Emoji、英文拼写模式默认开启，空格联想、英文自动追加空格默认关闭）
   static getChineseThink(): boolean {
     return Settings.getFlagOr(KEY_CHINESE_THINK, true);
   }
@@ -421,12 +423,22 @@ export class Settings {
     Settings.setValue(KEY_SPACE_THINK, enabled ? '1' : '0');
   }
 
-  static getAutoShift(): boolean {
-    return Settings.getFlagOr(KEY_AUTO_SHIFT, false);
+  // 英文拼写模式：开启时字母进入引擎组词补全，关闭时为直输模式；与 Android search_english_cell_enable 对齐
+  static getSpellMode(): boolean {
+    return Settings.getFlagOr(KEY_SEARCH_ENGLISH_CELL, Settings.DEFAULT_SPELL_MODE);
   }
 
-  static setAutoShift(enabled: boolean): void {
-    Settings.setValue(KEY_AUTO_SHIFT, enabled ? '1' : '0');
+  static setSpellMode(enabled: boolean): void {
+    Settings.setValue(KEY_SEARCH_ENGLISH_CELL, enabled ? '1' : '0');
+  }
+
+  // 英文单词自动追加空格：英文候选上屏后追加一个空格，依赖拼写模式
+  static getAbcSpaceAuto(): boolean {
+    return Settings.getFlagOr(KEY_ABC_SPACE_AUTO, Settings.DEFAULT_SPACE_AUTO);
+  }
+
+  static setAbcSpaceAuto(enabled: boolean): void {
+    Settings.setValue(KEY_ABC_SPACE_AUTO, enabled ? '1' : '0');
   }
 
   static getShowEmoji(): boolean {
