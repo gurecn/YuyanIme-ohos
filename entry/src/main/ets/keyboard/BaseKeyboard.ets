@@ -3,6 +3,7 @@ import { hilog } from '@kit.PerformanceAnalysisKit';
 import { RimeContextInfo } from 'libyuyanrime.so';
 import { RimeEngine } from '../core/RimeEngine';
 import { Settings } from '../core/Settings';
+import { EnglishShift } from './EnglishShift';
 import { CandidateSource, KEY_CODE_BACKSPACE, KEY_CODE_RETURN, KEY_CODE_SPACE, LayoutMode } from './KeyboardTypes';
 import { CANDIDATE_PANEL_BATCH } from './PanelMetrics';
 
@@ -36,9 +37,15 @@ export abstract class BaseKeyboard {
   private controller: inputMethodEngine.KeyboardController | undefined = undefined;
   private pendingAssociation: string = '';
   private sink: TextSink | undefined = undefined;
+  // 页面持有的英文大小写状态机，与键面共用同一实例，提交后由这里复位临时 Shift
+  private shift: EnglishShift = new EnglishShift();
 
   constructor(layout: LayoutMode) {
     this.layout = layout;
+  }
+
+  setEnglishShift(shift: EnglishShift): void {
+    this.shift = shift;
   }
 
   // ---- 子类实现 ----
@@ -168,11 +175,20 @@ export abstract class BaseKeyboard {
     return this.englishMode ? 'english' : this.chineseSchemaId();
   }
 
+  // 英文候选 / 预编辑 / 上屏文本跟随 Shift：锁定全大写，临时 Shift 首字母大写，其余小写；
+  private toCandidateCase(text: string): string {
+    if (!this.englishMode) {
+      return text;
+    }
+    return this.shift.applyCase(text);
+  }
+
   refresh(): void {
     const context: RimeContextInfo | undefined = RimeEngine.getContext();
     const preedit: string = context === undefined ? '' : context.composition;
-    this.composition = this.displayComposition(preedit);
-    this.candidates = context === undefined ? [] : context.candidates;
+    this.composition = this.englishMode ? this.toCandidateCase(preedit) : this.displayComposition(preedit);
+    const rawCandidates: string[] = context === undefined ? [] : context.candidates;
+    this.candidates = rawCandidates.map((text: string): string => this.toCandidateCase(text));
     this.candidateComments = context === undefined ? [] : context.comments;
     this.isLastPage = context === undefined ? true : context.isLastPage;
     this.pageNo = context === undefined ? 0 : context.pageNo;
@@ -237,7 +253,7 @@ export abstract class BaseKeyboard {
 
   protected commit(): void {
     try {
-      let text: string = RimeEngine.getCommit();
+      let text: string = this.toCandidateCase(RimeEngine.getCommit());
       if (text.length > 0) {
         // 英文单词自动追加空格：英文候选上屏后补一个空格
         if (this.englishMode && Settings.getAbcSpaceAuto()) {
@@ -245,6 +261,8 @@ export abstract class BaseKeyboard {
         }
         this.output(text);
         this.pendingAssociation = text;
+        // 单词上屏即当前词结束：临时 Shift 复位，锁定大写保持
+        this.shift.endWord(this.englishMode);
       }
     } catch (error) {
       hilog.error(DOMAIN, TAG, 'commit failed: %{public}s', `${error}`);
@@ -269,6 +287,10 @@ export abstract class BaseKeyboard {
       }
       this.commit();
       this.refresh();
+      // 退格把编码删空说明当前词已放弃，复位临时 Shift
+      if (keycode === KEY_CODE_BACKSPACE && this.composition.length === 0 && this.candidates.length === 0) {
+        this.shift.endWord(this.englishMode);
+      }
     } catch (error) {
       hilog.error(DOMAIN, TAG, 'sendKey failed: %{public}s', `${error}`);
     }
@@ -298,6 +320,7 @@ export abstract class BaseKeyboard {
         RimeEngine.clearComposition();
       }
       this.output(text);
+      this.shift.endWord(this.englishMode);
       this.refresh();
     } catch (error) {
       hilog.error(DOMAIN, TAG, 'insert raw failed: %{public}s', `${error}`);
@@ -396,6 +419,7 @@ export abstract class BaseKeyboard {
 
   resetComposition(): void {
     RimeEngine.clearComposition();
+    this.shift.endWord(this.englishMode);
     this.refresh();
   }
 

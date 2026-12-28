@@ -283,6 +283,7 @@ struct Keyboard {
       this.keyboardKind = want;
     }
     this.keyboard.englishMode = this.englishMode;
+    this.keyboard.setEnglishShift(this.shift);
     this.keyboard.attach(this.client, this.controller);
     if (this.shortcutEditing) {
       this.keyboard.setTextSink(this.makeSink());
@@ -330,6 +331,8 @@ struct Keyboard {
       this.expandComposition = this.composition;
       this.expandResetToken++;
     }
+    // 上屏 / 清空编码会复位临时 Shift，页面镜像需要同步回键面与 Shift 图标
+    this.syncShift();
   }
 
   // ---- 展开候选面板 ----
@@ -847,14 +850,21 @@ struct Keyboard {
     this.collapseOneHandedControls();
     this.playKeyFeedback();
     this.shift.tap();
-    this.syncShift();
+    this.refreshAfterShift();
   }
 
   private onShiftDoubleTap(): void {
     this.collapseOneHandedControls();
     this.playKeyFeedback();
     this.shift.doubleTap();
+    this.refreshAfterShift();
+  }
+
+  // Shift 状态变化后立即按新状态重算候选与预览大小写，不等下一次按键
+  private refreshAfterShift(): void {
     this.syncShift();
+    this.keyboard.refresh();
+    this.syncFromKeyboard();
   }
 
   // 长按 Shift：先提交当前组词/候选，再翻转拼写/直输模式并落盘
