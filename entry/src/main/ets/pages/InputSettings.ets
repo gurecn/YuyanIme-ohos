@@ -16,6 +16,7 @@ import { PAGE_BG } from '../core/AppTheme';
 @Component
 struct InputSettings {
   @State traditional: boolean = false;
+  @State extendedCharset: boolean = false;
   @State chineseThink: boolean = true;
   @State associationDate: boolean = true;
   @State spaceThink: boolean = false;
@@ -30,6 +31,7 @@ struct InputSettings {
   aboutToAppear(): void {
     Settings.init(this.getUIContext().getHostContext() as common.Context);
     this.traditional = Settings.getTraditional();
+    this.extendedCharset = Settings.getExtendedCharset();
     this.chineseThink = Settings.getChineseThink();
     this.associationDate = Settings.getAssociationDate();
     this.spaceThink = Settings.getSpaceThink();
@@ -64,6 +66,11 @@ struct InputSettings {
     this.traditional = isOn;
     Settings.setTraditional(isOn);
     this.activatePreview('zh');
+  }
+
+  private onExtendedCharset(isOn: boolean): void {
+    this.extendedCharset = isOn;
+    Settings.setExtendedCharset(isOn);
   }
 
   private onChineseThink(isOn: boolean): void {
@@ -149,6 +156,14 @@ struct InputSettings {
               isOn: this.traditional,
               onToggle: (isOn: boolean) => this.onTraditional(isOn),
               onReset: () => this.onTraditional(Settings.DEFAULT_TRADITIONAL)
+            })
+            SettingsDivider()
+            SettingsSwitchRow({
+              title: '生僻字',
+              subtitle: '显示扩展区生僻字',
+              isOn: this.extendedCharset,
+              onToggle: (isOn: boolean) => this.onExtendedCharset(isOn),
+              onReset: () => this.onExtendedCharset(Settings.DEFAULT_EXTENDED_CHARSET)
             })
             SettingsDivider()
             SettingsSwitchRow({

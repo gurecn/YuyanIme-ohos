@@ -5,6 +5,7 @@ const KEY_LAYOUT: string = 'layout';
 const KEY_DOUBLE_SCHEMA: string = 'double_pinyin_schema_mode';
 const KEY_DOUBLE_MNEMONIC: string = 'keyboard_mnemonic_show_enable';
 const KEY_TRADITIONAL: string = 'chinese_jian_fan_enable';
+const KEY_EXTENDED_CHARSET: string = 'chinese_extended_charset_enable';
 const KEY_CHINESE_THINK: string = 'chinese_association_enable';
 const KEY_ASSOCIATION_DATE: string = 'chinese_association_date_enable';
 const KEY_SPACE_THINK: string = 'space_think_enable';
@@ -53,6 +54,7 @@ export class Settings {
   static readonly DEFAULT_DOUBLE_MNEMONIC: boolean = false;
   // 设置页开关 / 滑杆恢复默认时使用，与各 getter 的缺省值保持一致
   static readonly DEFAULT_TRADITIONAL: boolean = false;
+  static readonly DEFAULT_EXTENDED_CHARSET: boolean = false;
   static readonly DEFAULT_CHINESE_THINK: boolean = true;
   static readonly DEFAULT_ASSOCIATION_DATE: boolean = true;
   static readonly DEFAULT_SPACE_THINK: boolean = false;
@@ -395,6 +397,15 @@ export class Settings {
 
   static setTraditional(traditional: boolean): void {
     Settings.setValue(KEY_TRADITIONAL, traditional ? '1' : '0');
+  }
+
+  // 生僻字（扩展区汉字）：开启后引擎不过滤扩展区字符，默认关闭；
+  static getExtendedCharset(): boolean {
+    return Settings.getFlagOr(KEY_EXTENDED_CHARSET, Settings.DEFAULT_EXTENDED_CHARSET);
+  }
+
+  static setExtendedCharset(enabled: boolean): void {
+    Settings.setValue(KEY_EXTENDED_CHARSET, enabled ? '1' : '0');
   }
 
   // 输入设置：默认值（联想、Emoji、英文拼写模式默认开启，空格联想、英文自动追加空格默认关闭）

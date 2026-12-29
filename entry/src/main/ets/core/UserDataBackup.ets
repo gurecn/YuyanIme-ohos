@@ -420,6 +420,7 @@ export class UserDataBackup {
   private static collectSettings(): SettingsBackup {
     const result: SettingsBackup = {};
     result['chinese_jian_fan_enable'] = { type: 'boolean', value: Settings.getTraditional() };
+    result['chinese_extended_charset_enable'] = { type: 'boolean', value: Settings.getExtendedCharset() };
     result['chinese_association_enable'] = { type: 'boolean', value: Settings.getChineseThink() };
     result['chinese_association_date_enable'] = { type: 'boolean', value: Settings.getAssociationDate() };
     result['space_think_enable'] = { type: 'boolean', value: Settings.getSpaceThink() };
@@ -458,6 +459,10 @@ export class UserDataBackup {
   private static boolSettingSpecs(): BoolSettingSpec[] {
     return [
       { key: 'chinese_jian_fan_enable', apply: (value: boolean) => Settings.setTraditional(value) },
+      {
+        key: 'chinese_extended_charset_enable',
+        apply: (value: boolean) => Settings.setExtendedCharset(value)
+      },
       { key: 'chinese_association_enable', apply: (value: boolean) => Settings.setChineseThink(value) },
       {
         key: 'chinese_association_date_enable',

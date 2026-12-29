@@ -133,6 +133,7 @@ export abstract class BaseKeyboard {
     RimeEngine.ensureSchema(this.schemaId());
     RimeEngine.setOption('ascii_mode', false);
     RimeEngine.setOption('traditionalization', Settings.getTraditional());
+    RimeEngine.setOption('extended_charset', Settings.getExtendedCharset());
     RimeEngine.setOption('emoji', Settings.getShowEmoji());
     RimeEngine.setOption('yuyan_date', Settings.getAssociationDate());
   }
