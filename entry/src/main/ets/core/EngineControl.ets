@@ -156,7 +156,9 @@ export class EngineControl {
 
   // ---- 文件协议 ----
   private static writeRequest(context: common.Context, id: number): void {
-    const request: PauseRequest = { id: id, expires: id + REQUEST_TTL };
+    // 失效点必须按当前时间重算，续期才真的往后推：id 是请求首次落盘的时间戳，
+    // 只用来让扩展识别「这条请求已经处理过」，拿它算期限会让每次续期写回同一个值。
+    const request: PauseRequest = { id: id, expires: Date.now() + REQUEST_TTL };
     EngineControl.writeJson(EngineControl.requestPath(context), request);
   }
 
@@ -217,9 +219,17 @@ export class EngineControl {
       } finally {
         fs.closeSync(file);
       }
-      // 读者按固定文件名取内容，先写临时文件再改名，避免读到写了一半的 JSON
-      EngineControl.removeIfExists(path);
-      fs.renameSync(temp, path);
+      // 读者按固定文件名取内容，先写临时文件再改名，避免读到写了一半的 JSON。
+      // rename 本身是原子的，直接覆盖即可：先 unlink 会在两次调用之间留下「文件不存在」的
+      // 窗口，扩展读到这个空档会把暂停请求当成已撤销，提前把引擎拉回来。
+      try {
+        fs.renameSync(temp, path);
+      } catch (error) {
+        // 个别文件系统覆盖已存在文件时 rename 会报 File exists（PrivacyMode 写共享目录时遇到过），
+        // 退回先删后改名；rime/ctl 在应用级沙箱，正常不会走到这里
+        EngineControl.removeIfExists(path);
+        fs.renameSync(temp, path);
+      }
     } catch (error) {
       hilog.error(DOMAIN, TAG, 'write %{public}s failed: %{public}s', path, `${error}`);
       EngineControl.removeIfExists(temp);
